@@ -1,0 +1,906 @@
+{
+  "groups": [
+    {
+      "id": "g1",
+      "name": "ИВТ-21",
+      "size": 25,
+      "course": 2,
+      "faculty": "Информатика",
+      "mode": "Очная",
+      "availability": null
+    },
+    {
+      "id": "g2",
+      "name": "ИВТ-22",
+      "size": 28,
+      "course": 2,
+      "faculty": "Информатика",
+      "mode": "Очная",
+      "availability": null
+    },
+    {
+      "id": "g3",
+      "name": "ПИ-11",
+      "size": 20,
+      "course": 1,
+      "faculty": "Программная инженерия",
+      "mode": "Очная",
+      "availability": null
+    },
+    {
+      "id": "g4",
+      "name": "ИВТ-23",
+      "size": 26,
+      "course": 2,
+      "faculty": "Информатика",
+      "mode": "Очная",
+      "availability": null
+    },
+    {
+      "id": "g5",
+      "name": "ПИ-12",
+      "size": 24,
+      "course": 2,
+      "faculty": "Информатика",
+      "mode": "Очная",
+      "availability": null
+    },
+    {
+      "id": "g1_b2",
+      "name": "ИВТ-21 [2]",
+      "size": 25,
+      "course": 2,
+      "faculty": "Информатика",
+      "mode": "Очная",
+      "availability": null
+    },
+    {
+      "id": "g2_b2",
+      "name": "ИВТ-22 [2]",
+      "size": 28,
+      "course": 2,
+      "faculty": "Информатика",
+      "mode": "Очная",
+      "availability": null
+    },
+    {
+      "id": "g3_b2",
+      "name": "ПИ-11 [2]",
+      "size": 20,
+      "course": 1,
+      "faculty": "Программная инженерия",
+      "mode": "Очная",
+      "availability": null
+    },
+    {
+      "id": "g4_b2",
+      "name": "ИВТ-23 [2]",
+      "size": 26,
+      "course": 2,
+      "faculty": "Информатика",
+      "mode": "Очная",
+      "availability": null
+    },
+    {
+      "id": "g5_b2",
+      "name": "ПИ-12 [2]",
+      "size": 24,
+      "course": 2,
+      "faculty": "Информатика",
+      "mode": "Очная",
+      "availability": null
+    }
+  ],
+  "teachers": [
+    {
+      "id": "t1",
+      "name": "Иванов Иван Иванович",
+      "subject_ids": [
+        "sub2",
+        "sub4"
+      ],
+      "max_daily": 4,
+      "availability": {
+        "0": [
+          "s1",
+          "s2",
+          "s3",
+          "s4"
+        ],
+        "1": [
+          "s1",
+          "s2",
+          "s3",
+          "s4",
+          "s5",
+          "s6"
+        ],
+        "2": [
+          "s1",
+          "s2",
+          "s3",
+          "s4",
+          "s5",
+          "s6"
+        ],
+        "3": [
+          "s1",
+          "s2",
+          "s3",
+          "s4",
+          "s5",
+          "s6"
+        ],
+        "4": [
+          "s1",
+          "s2",
+          "s3",
+          "s4",
+          "s5",
+          "s6"
+        ]
+      },
+      "preferred": [
+        "0:s1",
+        "0:s2",
+        "0:s3",
+        "1:s1",
+        "1:s2",
+        "1:s3",
+        "2:s1",
+        "2:s2",
+        "2:s3",
+        "3:s1",
+        "3:s2",
+        "3:s3",
+        "4:s1",
+        "4:s2",
+        "4:s3"
+      ],
+      "undesired": []
+    },
+    {
+      "id": "t2",
+      "name": "Петрова Анна Сергеевна",
+      "subject_ids": [
+        "sub1"
+      ],
+      "max_daily": 4,
+      "availability": null,
+      "preferred": [],
+      "undesired": [
+        "4:s6"
+      ]
+    },
+    {
+      "id": "t3",
+      "name": "Сидоров Павел Олегович",
+      "subject_ids": [
+        "sub3",
+        "sub4"
+      ],
+      "max_daily": 4,
+      "availability": null,
+      "preferred": [],
+      "undesired": []
+    },
+    {
+      "id": "t4",
+      "name": "Смирнова Елена Викторовна",
+      "subject_ids": [
+        "sub1"
+      ],
+      "max_daily": 4,
+      "availability": null,
+      "preferred": [],
+      "undesired": []
+    },
+    {
+      "id": "t5",
+      "name": "Кузнецов Алексей Сергеевич",
+      "subject_ids": [
+        "sub2",
+        "sub4",
+        "sub5"
+      ],
+      "max_daily": 4,
+      "availability": null,
+      "preferred": [],
+      "undesired": []
+    },
+    {
+      "id": "t6",
+      "name": "Волкова Мария Андреевна",
+      "subject_ids": [
+        "sub3",
+        "sub5"
+      ],
+      "max_daily": 4,
+      "availability": null,
+      "preferred": [],
+      "undesired": []
+    },
+    {
+      "id": "t1_b2",
+      "name": "Иванов Иван Иванович [2]",
+      "subject_ids": [
+        "sub2",
+        "sub4"
+      ],
+      "max_daily": 4,
+      "availability": {
+        "0": [
+          "s1",
+          "s2",
+          "s3",
+          "s4"
+        ],
+        "1": [
+          "s1",
+          "s2",
+          "s3",
+          "s4",
+          "s5",
+          "s6"
+        ],
+        "2": [
+          "s1",
+          "s2",
+          "s3",
+          "s4",
+          "s5",
+          "s6"
+        ],
+        "3": [
+          "s1",
+          "s2",
+          "s3",
+          "s4",
+          "s5",
+          "s6"
+        ],
+        "4": [
+          "s1",
+          "s2",
+          "s3",
+          "s4",
+          "s5",
+          "s6"
+        ]
+      },
+      "preferred": [
+        "0:s1",
+        "0:s2",
+        "0:s3",
+        "1:s1",
+        "1:s2",
+        "1:s3",
+        "2:s1",
+        "2:s2",
+        "2:s3",
+        "3:s1",
+        "3:s2",
+        "3:s3",
+        "4:s1",
+        "4:s2",
+        "4:s3"
+      ],
+      "undesired": []
+    },
+    {
+      "id": "t2_b2",
+      "name": "Петрова Анна Сергеевна [2]",
+      "subject_ids": [
+        "sub1"
+      ],
+      "max_daily": 4,
+      "availability": null,
+      "preferred": [],
+      "undesired": [
+        "4:s6"
+      ]
+    },
+    {
+      "id": "t3_b2",
+      "name": "Сидоров Павел Олегович [2]",
+      "subject_ids": [
+        "sub3",
+        "sub4"
+      ],
+      "max_daily": 4,
+      "availability": null,
+      "preferred": [],
+      "undesired": []
+    },
+    {
+      "id": "t4_b2",
+      "name": "Смирнова Елена Викторовна [2]",
+      "subject_ids": [
+        "sub1"
+      ],
+      "max_daily": 4,
+      "availability": null,
+      "preferred": [],
+      "undesired": []
+    },
+    {
+      "id": "t5_b2",
+      "name": "Кузнецов Алексей Сергеевич [2]",
+      "subject_ids": [
+        "sub2",
+        "sub4",
+        "sub5"
+      ],
+      "max_daily": 4,
+      "availability": null,
+      "preferred": [],
+      "undesired": []
+    },
+    {
+      "id": "t6_b2",
+      "name": "Волкова Мария Андреевна [2]",
+      "subject_ids": [
+        "sub3",
+        "sub5"
+      ],
+      "max_daily": 4,
+      "availability": null,
+      "preferred": [],
+      "undesired": []
+    }
+  ],
+  "subjects": [
+    {
+      "id": "sub1",
+      "name": "Математика",
+      "weekly_count": 2,
+      "kind": "Лекция",
+      "duration": 90,
+      "teacher_ids": [
+        "t2",
+        "t4",
+        "t2_b2",
+        "t4_b2"
+      ],
+      "room_type": "",
+      "equipment": [
+        "Проектор"
+      ]
+    },
+    {
+      "id": "sub2",
+      "name": "Программирование",
+      "weekly_count": 2,
+      "kind": "Практика",
+      "duration": 90,
+      "teacher_ids": [
+        "t1",
+        "t5",
+        "t1_b2",
+        "t5_b2"
+      ],
+      "room_type": "Компьютерный класс",
+      "equipment": [
+        "Компьютеры"
+      ]
+    },
+    {
+      "id": "sub3",
+      "name": "Физика",
+      "weekly_count": 1,
+      "kind": "Лабораторная",
+      "duration": 90,
+      "teacher_ids": [
+        "t3",
+        "t6",
+        "t3_b2",
+        "t6_b2"
+      ],
+      "room_type": "Лаборатория",
+      "equipment": [
+        "Лабораторное оборудование"
+      ]
+    },
+    {
+      "id": "sub4",
+      "name": "Алгоритмы",
+      "weekly_count": 2,
+      "kind": "Семинар",
+      "duration": 90,
+      "teacher_ids": [
+        "t1",
+        "t3",
+        "t5",
+        "t1_b2",
+        "t3_b2",
+        "t5_b2"
+      ],
+      "room_type": "",
+      "equipment": []
+    },
+    {
+      "id": "sub5",
+      "name": "Базы данных",
+      "weekly_count": 2,
+      "kind": "Практика",
+      "duration": 90,
+      "teacher_ids": [
+        "t5",
+        "t6",
+        "t5_b2",
+        "t6_b2"
+      ],
+      "room_type": "Компьютерный класс",
+      "equipment": [
+        "Компьютеры"
+      ]
+    }
+  ],
+  "rooms": [
+    {
+      "id": "r1",
+      "name": "305",
+      "capacity": 30,
+      "type": "Компьютерный класс",
+      "equipment": [
+        "Компьютеры",
+        "Проектор"
+      ],
+      "availability": null
+    },
+    {
+      "id": "r2",
+      "name": "401",
+      "capacity": 60,
+      "type": "Обычная",
+      "equipment": [
+        "Проектор"
+      ],
+      "availability": null
+    },
+    {
+      "id": "r3",
+      "name": "210",
+      "capacity": 30,
+      "type": "Лаборатория",
+      "equipment": [
+        "Лабораторное оборудование",
+        "Проектор"
+      ],
+      "availability": null
+    },
+    {
+      "id": "r4",
+      "name": "306",
+      "capacity": 35,
+      "type": "Компьютерный класс",
+      "equipment": [
+        "Компьютеры",
+        "Проектор"
+      ],
+      "availability": null
+    },
+    {
+      "id": "r5",
+      "name": "402",
+      "capacity": 35,
+      "type": "Обычная",
+      "equipment": [
+        "Проектор"
+      ],
+      "availability": null
+    },
+    {
+      "id": "r1_b2",
+      "name": "305 [2]",
+      "capacity": 30,
+      "type": "Компьютерный класс",
+      "equipment": [
+        "Компьютеры",
+        "Проектор"
+      ],
+      "availability": null
+    },
+    {
+      "id": "r2_b2",
+      "name": "401 [2]",
+      "capacity": 60,
+      "type": "Обычная",
+      "equipment": [
+        "Проектор"
+      ],
+      "availability": null
+    },
+    {
+      "id": "r3_b2",
+      "name": "210 [2]",
+      "capacity": 30,
+      "type": "Лаборатория",
+      "equipment": [
+        "Лабораторное оборудование",
+        "Проектор"
+      ],
+      "availability": null
+    },
+    {
+      "id": "r4_b2",
+      "name": "306 [2]",
+      "capacity": 35,
+      "type": "Компьютерный класс",
+      "equipment": [
+        "Компьютеры",
+        "Проектор"
+      ],
+      "availability": null
+    },
+    {
+      "id": "r5_b2",
+      "name": "402 [2]",
+      "capacity": 35,
+      "type": "Обычная",
+      "equipment": [
+        "Проектор"
+      ],
+      "availability": null
+    }
+  ],
+  "slots": [
+    {
+      "id": "s1",
+      "name": "1 пара",
+      "start": "09:00",
+      "end": "10:30"
+    },
+    {
+      "id": "s2",
+      "name": "2 пара",
+      "start": "10:40",
+      "end": "12:10"
+    },
+    {
+      "id": "s3",
+      "name": "3 пара",
+      "start": "12:30",
+      "end": "14:00"
+    },
+    {
+      "id": "s4",
+      "name": "4 пара",
+      "start": "14:10",
+      "end": "15:40"
+    },
+    {
+      "id": "s5",
+      "name": "5 пара",
+      "start": "15:50",
+      "end": "17:20"
+    },
+    {
+      "id": "s6",
+      "name": "6 пара",
+      "start": "17:30",
+      "end": "19:00"
+    }
+  ],
+  "plans": [
+    {
+      "id": "p11",
+      "group_id": "g1",
+      "subject_id": "sub1",
+      "count": 5
+    },
+    {
+      "id": "p12",
+      "group_id": "g1",
+      "subject_id": "sub2",
+      "count": 3
+    },
+    {
+      "id": "p13",
+      "group_id": "g1",
+      "subject_id": "sub3",
+      "count": 2
+    },
+    {
+      "id": "p14",
+      "group_id": "g1",
+      "subject_id": "sub4",
+      "count": 2
+    },
+    {
+      "id": "plan_g1_sub5",
+      "group_id": "g1",
+      "subject_id": "sub5",
+      "count": 2
+    },
+    {
+      "id": "p21",
+      "group_id": "g2",
+      "subject_id": "sub1",
+      "count": 3
+    },
+    {
+      "id": "p22",
+      "group_id": "g2",
+      "subject_id": "sub2",
+      "count": 3
+    },
+    {
+      "id": "p23",
+      "group_id": "g2",
+      "subject_id": "sub3",
+      "count": 2
+    },
+    {
+      "id": "p24",
+      "group_id": "g2",
+      "subject_id": "sub4",
+      "count": 2
+    },
+    {
+      "id": "plan_g2_sub5",
+      "group_id": "g2",
+      "subject_id": "sub5",
+      "count": 2
+    },
+    {
+      "id": "p31",
+      "group_id": "g3",
+      "subject_id": "sub1",
+      "count": 3
+    },
+    {
+      "id": "p32",
+      "group_id": "g3",
+      "subject_id": "sub2",
+      "count": 3
+    },
+    {
+      "id": "p33",
+      "group_id": "g3",
+      "subject_id": "sub3",
+      "count": 2
+    },
+    {
+      "id": "p34",
+      "group_id": "g3",
+      "subject_id": "sub4",
+      "count": 2
+    },
+    {
+      "id": "plan_g3_sub5",
+      "group_id": "g3",
+      "subject_id": "sub5",
+      "count": 2
+    },
+    {
+      "id": "plan_g4_sub1",
+      "group_id": "g4",
+      "subject_id": "sub1",
+      "count": 3
+    },
+    {
+      "id": "plan_g4_sub2",
+      "group_id": "g4",
+      "subject_id": "sub2",
+      "count": 3
+    },
+    {
+      "id": "plan_g4_sub3",
+      "group_id": "g4",
+      "subject_id": "sub3",
+      "count": 2
+    },
+    {
+      "id": "plan_g4_sub4",
+      "group_id": "g4",
+      "subject_id": "sub4",
+      "count": 2
+    },
+    {
+      "id": "plan_g4_sub5",
+      "group_id": "g4",
+      "subject_id": "sub5",
+      "count": 2
+    },
+    {
+      "id": "plan_g5_sub1",
+      "group_id": "g5",
+      "subject_id": "sub1",
+      "count": 3
+    },
+    {
+      "id": "plan_g5_sub2",
+      "group_id": "g5",
+      "subject_id": "sub2",
+      "count": 3
+    },
+    {
+      "id": "plan_g5_sub3",
+      "group_id": "g5",
+      "subject_id": "sub3",
+      "count": 2
+    },
+    {
+      "id": "plan_g5_sub4",
+      "group_id": "g5",
+      "subject_id": "sub4",
+      "count": 2
+    },
+    {
+      "id": "plan_g5_sub5",
+      "group_id": "g5",
+      "subject_id": "sub5",
+      "count": 2
+    },
+    {
+      "id": "p11_b2",
+      "group_id": "g1_b2",
+      "subject_id": "sub1",
+      "count": 5
+    },
+    {
+      "id": "p12_b2",
+      "group_id": "g1_b2",
+      "subject_id": "sub2",
+      "count": 3
+    },
+    {
+      "id": "p13_b2",
+      "group_id": "g1_b2",
+      "subject_id": "sub3",
+      "count": 2
+    },
+    {
+      "id": "p14_b2",
+      "group_id": "g1_b2",
+      "subject_id": "sub4",
+      "count": 2
+    },
+    {
+      "id": "plan_g1_sub5_b2",
+      "group_id": "g1_b2",
+      "subject_id": "sub5",
+      "count": 2
+    },
+    {
+      "id": "p21_b2",
+      "group_id": "g2_b2",
+      "subject_id": "sub1",
+      "count": 3
+    },
+    {
+      "id": "p22_b2",
+      "group_id": "g2_b2",
+      "subject_id": "sub2",
+      "count": 3
+    },
+    {
+      "id": "p23_b2",
+      "group_id": "g2_b2",
+      "subject_id": "sub3",
+      "count": 2
+    },
+    {
+      "id": "p24_b2",
+      "group_id": "g2_b2",
+      "subject_id": "sub4",
+      "count": 2
+    },
+    {
+      "id": "plan_g2_sub5_b2",
+      "group_id": "g2_b2",
+      "subject_id": "sub5",
+      "count": 2
+    },
+    {
+      "id": "p31_b2",
+      "group_id": "g3_b2",
+      "subject_id": "sub1",
+      "count": 3
+    },
+    {
+      "id": "p32_b2",
+      "group_id": "g3_b2",
+      "subject_id": "sub2",
+      "count": 3
+    },
+    {
+      "id": "p33_b2",
+      "group_id": "g3_b2",
+      "subject_id": "sub3",
+      "count": 2
+    },
+    {
+      "id": "p34_b2",
+      "group_id": "g3_b2",
+      "subject_id": "sub4",
+      "count": 2
+    },
+    {
+      "id": "plan_g3_sub5_b2",
+      "group_id": "g3_b2",
+      "subject_id": "sub5",
+      "count": 2
+    },
+    {
+      "id": "plan_g4_sub1_b2",
+      "group_id": "g4_b2",
+      "subject_id": "sub1",
+      "count": 3
+    },
+    {
+      "id": "plan_g4_sub2_b2",
+      "group_id": "g4_b2",
+      "subject_id": "sub2",
+      "count": 3
+    },
+    {
+      "id": "plan_g4_sub3_b2",
+      "group_id": "g4_b2",
+      "subject_id": "sub3",
+      "count": 2
+    },
+    {
+      "id": "plan_g4_sub4_b2",
+      "group_id": "g4_b2",
+      "subject_id": "sub4",
+      "count": 2
+    },
+    {
+      "id": "plan_g4_sub5_b2",
+      "group_id": "g4_b2",
+      "subject_id": "sub5",
+      "count": 2
+    },
+    {
+      "id": "plan_g5_sub1_b2",
+      "group_id": "g5_b2",
+      "subject_id": "sub1",
+      "count": 3
+    },
+    {
+      "id": "plan_g5_sub2_b2",
+      "group_id": "g5_b2",
+      "subject_id": "sub2",
+      "count": 3
+    },
+    {
+      "id": "plan_g5_sub3_b2",
+      "group_id": "g5_b2",
+      "subject_id": "sub3",
+      "count": 2
+    },
+    {
+      "id": "plan_g5_sub4_b2",
+      "group_id": "g5_b2",
+      "subject_id": "sub4",
+      "count": 2
+    },
+    {
+      "id": "plan_g5_sub5_b2",
+      "group_id": "g5_b2",
+      "subject_id": "sub5",
+      "count": 2
+    }
+  ],
+  "settings": {
+    "days": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "period_start": "2026-10-05",
+    "period_end": "2026-12-31",
+    "max_consecutive": 3,
+    "weights": {
+      "windows": 8,
+      "balance": 6,
+      "preferences": 8,
+      "late": 4,
+      "consecutive": 6
+    }
+  }
+}

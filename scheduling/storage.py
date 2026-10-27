@@ -1,0 +1,70 @@
+import json
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from .demo import demo
+from .model import Invalid, validate_project
+
+class Store:
+    def __init__(self, path):
+        self.path = str(path)
+        with self.connect() as db:
+            db.executescript('''CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS versions (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created TEXT NOT NULL, data TEXT NOT NULL);''')
+            if not db.execute("SELECT 1 FROM metadata WHERE key='project'").fetchone():
+                self.set_meta(db, 'project', demo())
+                self.set_meta(db, 'current', None)
+    @contextmanager
+    def connect(self):
+        db = sqlite3.connect(self.path)
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
+    def set_meta(self, db, key, value):
+        db.execute('INSERT INTO metadata VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', (key, json.dumps(value, ensure_ascii=False)))
+    def meta(self, key):
+        with self.connect() as db:
+            row = db.execute('SELECT value FROM metadata WHERE key=?', (key,)).fetchone()
+            return json.loads(row[0]) if row else None
+    def project(self):
+        return self.meta('project')
+    def save_project(self, project):
+        validate_project(project)
+        with self.connect() as db: self.set_meta(db, 'project', project)
+    def version(self, vid=None):
+        vid = vid if vid is not None else self.meta('current')
+        if vid is None: return None
+        with self.connect() as db:
+            row = db.execute('SELECT id,name,created,data FROM versions WHERE id=?', (vid,)).fetchone()
+        if not row: raise Invalid('Версия расписания не найдена.')
+        return {'id': row[0], 'name': row[1], 'created': row[2], **json.loads(row[3])}
+    def versions(self):
+        with self.connect() as db:
+            rows = db.execute('SELECT id,name,created,data FROM versions ORDER BY id DESC').fetchall()
+        return [{'id': r[0], 'name': r[1], 'created': r[2], 'algorithm': json.loads(r[3]).get('algorithm'), 'score': json.loads(r[3])['metrics']['score']} for r in rows]
+    def save_version(self, data, name=None):
+        payload = {k: v for k,v in data.items() if k not in ('id','name','created')}
+        stamp = datetime.now(timezone.utc).isoformat()
+        with self.connect() as db:
+            cur = db.execute('INSERT INTO versions(name,created,data) VALUES (?,?,?)', (name or 'Новая версия', stamp, json.dumps(payload, ensure_ascii=False)))
+            vid = cur.lastrowid
+            if not name: db.execute('UPDATE versions SET name=? WHERE id=?', (f'Расписание №{vid}', vid))
+            self.set_meta(db, 'current', vid)
+        return self.version(vid)
+    def update_version(self, version):
+        payload = {k: v for k,v in version.items() if k not in ('id','name','created')}
+        with self.connect() as db:
+            db.execute('UPDATE versions SET data=?,name=? WHERE id=?', (json.dumps(payload, ensure_ascii=False), version['name'], version['id']))
+    def select(self, vid):
+        self.version(vid)
+        with self.connect() as db: self.set_meta(db, 'current', vid)
+    def delete(self, vid):
+        self.version(vid)
+        with self.connect() as db:
+            db.execute('DELETE FROM versions WHERE id=?', (vid,))
+            row = db.execute('SELECT id FROM versions ORDER BY id DESC LIMIT 1').fetchone()
+            if self.meta('current') == vid: self.set_meta(db, 'current', row[0] if row else None)
+    def state(self):
+        return {'project': self.project(), 'versions': self.versions(), 'current': self.version()}
