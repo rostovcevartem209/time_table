@@ -42,17 +42,20 @@ class Store:
         return {'id': row[0], 'name': row[1], 'created': row[2], **json.loads(row[3])}
     def versions(self):
         with self.connect() as db:
-            rows = db.execute('SELECT id,name,created,data FROM versions ORDER BY id DESC').fetchall()
-        return [{'id': r[0], 'name': r[1], 'created': r[2], 'algorithm': json.loads(r[3]).get('algorithm'), 'score': json.loads(r[3])['metrics']['score']} for r in rows]
-    def save_version(self, data, name=None):
+            rows = db.execute("SELECT id,name,created,json_extract(data,'$.algorithm'),json_extract(data,'$.metrics.score') FROM versions ORDER BY id DESC").fetchall()
+        return [{'id': r[0], 'name': r[1], 'created': r[2], 'algorithm': r[3], 'score': r[4]} for r in rows]
+    def save_version(self, data, name=None, db=None):
+        if db is None:
+            with self.connect() as connection:
+                return self.save_version(data, name, db=connection)
         payload = {k: v for k,v in data.items() if k not in ('id','name','created')}
         stamp = datetime.now(timezone.utc).isoformat()
-        with self.connect() as db:
-            cur = db.execute('INSERT INTO versions(name,created,data) VALUES (?,?,?)', (name or 'Новая версия', stamp, json.dumps(payload, ensure_ascii=False)))
-            vid = cur.lastrowid
-            if not name: db.execute('UPDATE versions SET name=? WHERE id=?', (f'Расписание №{vid}', vid))
-            self.set_meta(db, 'current', vid)
-        return self.version(vid)
+        cur = db.execute('INSERT INTO versions(name,created,data) VALUES (?,?,?)', (name or 'Новая версия', stamp, json.dumps(payload, ensure_ascii=False)))
+        vid = cur.lastrowid
+        label = name or f'Расписание №{vid}'
+        if not name: db.execute('UPDATE versions SET name=? WHERE id=?', (label, vid))
+        self.set_meta(db, 'current', vid)
+        return {'id': vid, 'name': label, 'created': stamp, **payload}
     def update_version(self, version):
         payload = {k: v for k,v in version.items() if k not in ('id','name','created')}
         with self.connect() as db:

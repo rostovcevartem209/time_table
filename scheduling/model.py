@@ -4,8 +4,8 @@ import math
 
 DAYS = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье']
 KINDS = ['Лекция', 'Практика', 'Лабораторная', 'Семинар', 'Другое']
-MAX_WEEKLY_LESSONS = 3000
-MAX_CATALOG_ROWS = 1000
+MAX_WEEKLY_LESSONS = 12000
+MAX_CATALOG_ROWS = 5000
 MAX_SLOTS = 24
 
 class Invalid(ValueError):
@@ -26,8 +26,8 @@ def index(project, kind):
 def validate_project(p):
     if not isinstance(p, dict):
         raise Invalid('Ожидается объект проекта.')
-    for kind in ('groups', 'teachers', 'subjects', 'rooms', 'slots', 'plans'):
-        rows = p.get(kind)
+    for kind in ('faculties', 'departments', 'buildings', 'programs', 'curricula', 'groups', 'teachers', 'subjects', 'rooms', 'slots', 'plans'):
+        rows = p.get(kind, [] if kind in ('faculties', 'departments', 'buildings', 'programs', 'curricula') else None)
         if not isinstance(rows, list):
             raise Invalid(f'Отсутствует список {kind}.')
         limit = {'slots': MAX_SLOTS, 'plans': MAX_WEEKLY_LESSONS}.get(kind, MAX_CATALOG_ROWS)
@@ -79,6 +79,9 @@ def validate_project(p):
     target = settings.get('target_group_daily', 0)
     if type(target) is not int or not 0 <= target <= MAX_SLOTS:
         raise Invalid(f'Цель по парам группы в день должна быть целым числом от 0 до {MAX_SLOTS}.')
+    travel = settings.get('transfer_minutes', 0)
+    if type(travel) is not int or not 0 <= travel <= 240:
+        raise Invalid('Время перехода между корпусами должно быть целым числом от 0 до 240 минут.')
     for key in ('windows', 'balance', 'preferences', 'late', 'consecutive'):
         v = settings.get('weights', {}).get(key)
         if type(v) not in (int, float) or not math.isfinite(v) or not 0 <= v <= 10:
@@ -90,6 +93,66 @@ def validate_project(p):
         if i and minutes(ordered[i-1]['end']) > minutes(slot['start']):
             raise Invalid('Временные слоты пересекаются.')
     subjects, teachers, groups, slots, rooms = (index(p, k) for k in ('subjects', 'teachers', 'groups', 'slots', 'rooms'))
+    faculties = {r['id'] for r in p.get('faculties', [])}
+    departments = {r['id']: r for r in p.get('departments', [])}
+    buildings = {r['id'] for r in p.get('buildings', [])}
+    programs = {r['id']: r for r in p.get('programs', [])}
+    curricula = {r['id']: r for r in p.get('curricula', [])}
+    for row in p.get('departments', []):
+        if row.get('faculty_id') not in faculties:
+            raise Invalid('Кафедра ссылается на отсутствующий факультет.')
+    for row in p['groups'] + p['teachers'] + p['subjects']:
+        if row.get('faculty_id') and row['faculty_id'] not in faculties:
+            raise Invalid('Указан отсутствующий факультет.')
+        if row.get('department_id') and row['department_id'] not in departments:
+            raise Invalid('Указана отсутствующая кафедра.')
+        department = departments.get(row.get('department_id'), {})
+        if row.get('faculty_id') and department and row['faculty_id'] != department['faculty_id']:
+            raise Invalid('Кафедра относится к другому факультету.')
+    for program in programs.values():
+        if program.get('faculty_id') not in faculties:
+            raise Invalid('Направление ссылается на отсутствующий факультет.')
+        if program.get('department_id') and program['department_id'] not in departments:
+            raise Invalid('Направление ссылается на отсутствующую кафедру.')
+        department = departments.get(program.get('department_id'))
+        if department and department['faculty_id'] != program['faculty_id']:
+            raise Invalid('Кафедра направления относится к другому факультету.')
+    for curriculum in curricula.values():
+        if curriculum.get('program_id') not in programs:
+            raise Invalid('Учебный план направления ссылается на отсутствующее направление.')
+        if type(curriculum.get('semester')) is not int or not 1 <= curriculum['semester'] <= 12:
+            raise Invalid('Семестр учебного плана направления должен быть от 1 до 12.')
+        if 'items' in curriculum:
+            if not isinstance(curriculum['items'], list):
+                raise Invalid('Позиции учебного плана направления должны быть списком.')
+            seen_subjects = set()
+            for item in curriculum['items']:
+                if not isinstance(item, dict) or item.get('subject_id') not in subjects:
+                    raise Invalid('Учебный план направления ссылается на отсутствующую дисциплину.')
+                positive({'id': curriculum['id'], **item}, 'count')
+                if item['subject_id'] in seen_subjects:
+                    raise Invalid('Дисциплина продублирована в учебном плане направления.')
+                seen_subjects.add(item['subject_id'])
+    for group in p['groups']:
+        program = programs.get(group.get('program_id'))
+        curriculum = curricula.get(group.get('curriculum_id'))
+        if group.get('program_id') and not program:
+            raise Invalid('Группа ссылается на отсутствующее направление.')
+        if program and group.get('faculty_id') and group['faculty_id'] != program['faculty_id']:
+            raise Invalid('Направление группы относится к другому факультету.')
+        if group.get('curriculum_id') and not curriculum:
+            raise Invalid('У группы указан отсутствующий учебный план направления.')
+        if curriculum and (curriculum['program_id'] != group.get('program_id') or
+                           (curriculum['semester'] + 1) // 2 != group['course']):
+            raise Invalid('Учебный план не соответствует направлению или курсу группы.')
+        if group.get('semester') is not None:
+            if type(group['semester']) is not int or not 1 <= group['semester'] <= 12 or (group['semester'] + 1) // 2 != group['course']:
+                raise Invalid('Семестр не соответствует курсу группы.')
+            if curriculum and group['semester'] != curriculum['semester']:
+                raise Invalid('Семестр группы не соответствует учебному плану направления.')
+    for row in p['rooms']:
+        if row.get('building_id') and row['building_id'] not in buildings:
+            raise Invalid('Указан отсутствующий корпус.')
     for t in p['teachers']:
         if any(x not in subjects for x in t['subject_ids']):
             raise Invalid(f'{t["name"]}: неизвестная дисциплина.')
@@ -103,6 +166,15 @@ def validate_project(p):
         if plan.get('group_id') not in groups or plan.get('subject_id') not in subjects:
             raise Invalid('Учебный план ссылается на отсутствующую группу или дисциплину.')
         positive(plan, 'count')
+        for key, catalog in (('teacher_ids', teachers), ('room_ids', rooms)):
+            if key in plan:
+                strings(plan, key)
+                if any(value not in catalog for value in plan[key]):
+                    raise Invalid('Учебная нагрузка ссылается на отсутствующий ресурс.')
+        subject = subjects[plan['subject_id']]
+        for tid in plan.get('teacher_ids', []):
+            if subject['id'] not in teachers[tid]['subject_ids'] or (subject['teacher_ids'] and tid not in subject['teacher_ids']):
+                raise Invalid('Преподаватель учебного плана не имеет квалификации по дисциплине.')
         pair = (plan['group_id'], plan['subject_id'])
         if pair in pairs:
             raise Invalid('Для группы и дисциплины уже существует учебный план.')
@@ -130,8 +202,16 @@ def available(row, day, slot):
     a = row.get('availability')
     return a is None or slot in a.get(str(day), [])
 
+def transfer_conflict(first, second, transfer):
+    """Intervals are (start minute, end minute, building ID)."""
+    if not transfer or not first[2] or not second[2] or first[2] == second[2]:
+        return False
+    gap = max(first[0], second[0]) - min(first[1], second[1])
+    return 0 <= gap < transfer
+
 def requirements(p):
-    return [{'id': f'{plan["id"]}:{n}', 'plan_id': plan['id'], 'group_id': plan['group_id'], 'subject_id': plan['subject_id']}
+    return [{'id': f'{plan["id"]}:{n}', 'plan_id': plan['id'], 'group_id': plan['group_id'], 'subject_id': plan['subject_id'],
+             **{key: plan[key] for key in ('teacher_ids', 'room_ids') if key in plan}}
             for plan in p['plans'] for n in range(plan['count'])]
 
 def eligible(p, req, day, slot_id, teacher_id, room_id):
@@ -150,6 +230,10 @@ def _eligibility_errors(p, indexes, req, day, slot_id, teacher_id, room_id):
     g, s, t, r = groups[req['group_id']], subjects[req['subject_id']], teachers[teacher_id], rooms[room_id]
     if s['id'] not in t['subject_ids'] or (s['teacher_ids'] and t['id'] not in s['teacher_ids']):
         errors.append(f'Преподаватель {t["name"]} не может вести «{s["name"]}».')
+    if req.get('teacher_ids') and teacher_id not in req['teacher_ids']:
+        errors.append('Преподаватель не назначен на эту дисциплину у данной группы в учебной нагрузке.')
+    if req.get('room_ids') and room_id not in req['room_ids']:
+        errors.append('Аудитория не входит в список допустимых для учебной нагрузки этой группы.')
     if r['capacity'] < g['size']:
         errors.append(f'Аудитория {r["name"]}: {r["capacity"]} мест для группы из {g["size"]} студентов.')
     if s.get('room_ids') and room_id not in s['room_ids']:
@@ -169,7 +253,9 @@ def conflicts(p, lessons, complete=True):
     reqs = {r['id']: r for r in requirements(p)}
     errors, seen, occupancy, daily = [], set(), {}, {}
     indexes = tuple(index(p, kind) for kind in ('groups', 'subjects', 'teachers', 'rooms', 'slots'))
-    teachers = indexes[2]
+    teachers, rooms, slots = indexes[2:]
+    travel = p['settings'].get('transfer_minutes', 0)
+    itineraries = defaultdict(list)
     for l in lessons:
         lid = l.get('id')
         if lid not in reqs:
@@ -188,9 +274,20 @@ def conflicts(p, lessons, complete=True):
             occupancy[key] = lid
         key = (l.get('teacher_id'), l.get('day'))
         daily[key] = daily.get(key, 0) + 1
+        slot, room = slots.get(l.get('slot_id')), rooms.get(l.get('room_id'))
+        if travel and slot and room:
+            interval = (minutes(slot['start']), minutes(slot['end']), room.get('building_id'))
+            for field in ('group_id', 'teacher_id'):
+                itineraries[field, l.get(field), l.get('day')].append(interval)
     for (tid, day), count in daily.items():
         if tid in teachers and count > teachers[tid]['max_daily']:
             errors.append(f'{teachers[tid]["name"]}: превышен максимум занятий в день ({count}).')
+    for (field, entity, day), intervals in itineraries.items():
+        ordered = sorted((interval for interval in intervals if interval[2]), key=lambda interval: interval[:2])
+        for first, second in zip(ordered, ordered[1:]):
+            if transfer_conflict(first, second, travel):
+                label = 'группы' if field == 'group_id' else 'преподавателя'
+                errors.append(f'Недостаточно времени для перехода {label} {entity} между корпусами, день {day + 1}.')
     if complete and seen != set(reqs):
         errors.append(f'Не размещено занятий: {len(set(reqs) - seen)}.')
     return list(dict.fromkeys(errors))

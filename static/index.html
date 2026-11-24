@@ -5,5 +5,5 @@
 <main><header><div><span id="breadcrumb" hidden></span><h1 id="title">Расписание занятий</h1><p id="subtitle">Выберите группу, преподавателя или аудиторию.</p></div><button type="button" class="primary" id="generate-open" data-action="generate-open" disabled>Создать расписание</button></header>
 <div id="notice" hidden role="status"></div><section id="content"></section><footer>Контур · Учебное расписание</footer></main>
 <dialog id="dialog"><div id="dialog-content"></div></dialog>
-<div id="busy" hidden><div class="spinner"></div><h2>Ищем удобное расписание</h2><p>Проверяем ограничения и оцениваем варианты…</p></div>
+<div id="busy" hidden role="status"><div class="spinner"></div><h2>Ищем удобное расписание</h2><p id="busy-stage">Подготовка…</p><progress id="busy-progress"></progress><p id="busy-count"></p><p class="minor">Поиск идёт на сервере. Страницу можно обновить.</p><button data-action="cancel-generation">Отменить построение</button></div>
 <script src="/app.js"></script></body></html>

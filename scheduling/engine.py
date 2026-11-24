@@ -6,12 +6,15 @@
 import random
 import time
 from collections import Counter, defaultdict
-from .model import Invalid, requirements, available, conflicts, group_day_penalty, metrics, index, minutes, validate_project
+from .model import Invalid, requirements, available, conflicts, group_day_penalty, metrics, index, minutes, transfer_conflict, validate_project
 
 class CannotSchedule(Invalid):
     pass
 
-def domains(p, reqs, deadline=float('inf')):
+class Cancelled(Invalid):
+    pass
+
+def domains(p, reqs, deadline=float('inf'), cancelled=lambda: False):
     result = {}
     cache = {}
     groups, subjects = index(p, 'groups'), index(p, 'subjects')
@@ -22,16 +25,20 @@ def domains(p, reqs, deadline=float('inf')):
             result[req['id']] = cache[key]
             continue
         group, subject = groups[req['group_id']], subjects[req['subject_id']]
-        teachers = [t for t in p['teachers'] if subject['id'] in t['subject_ids'] and (not subject['teacher_ids'] or t['id'] in subject['teacher_ids'])]
+        teachers = [t for t in p['teachers'] if subject['id'] in t['subject_ids'] and (not subject['teacher_ids'] or t['id'] in subject['teacher_ids'])
+                    and (not req.get('teacher_ids') or t['id'] in req['teacher_ids'])]
         allowed_rooms = set(subject.get('room_ids', ()))
         equipment = set(subject['equipment'])
         rooms = [r for r in p['rooms'] if r['capacity'] >= group['size']
+                 and (not req.get('room_ids') or r['id'] in req['room_ids'])
                  and (not allowed_rooms or r['id'] in allowed_rooms)
                  and (not subject.get('room_type') or subject['room_type'] == r['type'])
                  and equipment.issubset(r['equipment'])]
         candidates = []
         for day in p['settings']['days']:
             for slot in p['slots']:
+                if cancelled():
+                    raise Cancelled('Построение отменено.')
                 if time.perf_counter() >= deadline:
                     raise CannotSchedule('Истёк бюджет времени при подборе допустимых назначений. Увеличьте время генерации.')
                 if not available(group, day, slot['id']) or slot_lengths[slot['id']] < subject['duration']:
@@ -40,6 +47,10 @@ def domains(p, reqs, deadline=float('inf')):
                     if not available(teacher, day, slot['id']):
                         continue
                     for room in rooms:
+                        if len(candidates) % 256 == 0 and (cancelled() or time.perf_counter() >= deadline):
+                            if cancelled():
+                                raise Cancelled('Построение отменено.')
+                            raise CannotSchedule('Истёк бюджет подбора назначений. Увеличьте время генерации.')
                         if available(room, day, slot['id']):
                             candidates.append({'day': day, 'slot_id': slot['id'], 'teacher_id': teacher['id'], 'room_id': room['id']})
         result[req['id']] = candidates
@@ -47,7 +58,11 @@ def domains(p, reqs, deadline=float('inf')):
     return result
 
 def generate(p, algorithm='genetic', existing=None, preserve_groups=None, preserve_teachers=None,
-             attempts=12, generations=12, seed=42, time_limit=15):
+             attempts=12, generations=12, seed=42, time_limit=15, progress=None, cancelled=None):
+    progress = progress or (lambda **values: None)
+    cancelled = cancelled or (lambda: False)
+    if cancelled():
+        raise Cancelled('Построение отменено.')
     validate_project(p)
     if algorithm not in ('genetic', 'multiagent'):
         raise Invalid('Неизвестный алгоритм.')
@@ -67,7 +82,8 @@ def generate(p, algorithm='genetic', existing=None, preserve_groups=None, preser
     errors = conflicts(p, locks, complete=False)
     if errors:
         raise CannotSchedule('Закреплённые занятия несовместимы: ' + ' '.join(errors))
-    ds = domains(p, reqs, deadline)
+    progress(stage='Подбор ресурсов', placed=0, total=len(reqs))
+    ds = domains(p, reqs, deadline, cancelled)
     groups, subjects = index(p, 'groups'), index(p, 'subjects')
     demand_by_group = Counter()
     plans_by_group = defaultdict(dict)
@@ -91,7 +107,24 @@ def generate(p, algorithm='genetic', existing=None, preserve_groups=None, preser
     # Each bit represents one assignment. Reserving a resource blocks all
     # affected assignments without scanning every plan's options again.
     blocked_by_resource = defaultdict(dict)
+    slot_intervals = {s['id']: (minutes(s['start']), minutes(s['end'])) for s in p['slots']}
+    buildings = {r['id']: r.get('building_id') for r in p['rooms']}
+    travel = p['settings'].get('transfer_minutes', 0)
+    transfer_blocks = {}
+    if travel:
+        for sid, interval in slot_intervals.items():
+            for building in set(buildings.values()) - {None, ''}:
+                transfer_blocks[sid, building] = [
+                    (other_sid, other_building)
+                    for other_sid, other_interval in slot_intervals.items()
+                    for other_building in set(buildings.values()) - {None, ''}
+                    if transfer_conflict((*interval, building), (*other_interval, other_building), travel)]
+    progress(stage='Индексирование ограничений', placed=0, total=len(reqs))
     for pid, options in plan_options.items():
+        if cancelled():
+            raise Cancelled('Построение отменено.')
+        if time.perf_counter() >= deadline:
+            raise CannotSchedule('Истёк бюджет индексирования ограничений. Увеличьте время генерации.')
         gid = remaining_by_plan[pid][0]['group_id']
         masks = defaultdict(int)
         for i, option in enumerate(options):
@@ -101,6 +134,9 @@ def generate(p, algorithm='genetic', existing=None, preserve_groups=None, preser
             for resource in (('group', gid, day, slot), ('teacher', teacher, day, slot),
                              ('room', room, day, slot), ('daily', teacher, day)):
                 masks[resource] |= bit
+            for anchor_slot, anchor_building in transfer_blocks.get((slot, buildings[room]), ()):
+                for field, entity in (('group', gid), ('teacher', teacher)):
+                    masks['transfer', field, entity, day, anchor_slot, anchor_building] |= bit
         for resource, mask in masks.items():
             blocked_by_resource[resource][pid] = mask
 
@@ -167,6 +203,9 @@ def generate(p, algorithm='genetic', existing=None, preserve_groups=None, preser
             for resource in (('group', group, day, slot), ('teacher', teacher, day, slot),
                              ('room', room, day, slot)):
                 block(resource, add)
+            if travel and buildings[room]:
+                for field, entity in (('group', group), ('teacher', teacher)):
+                    block(('transfer', field, entity, day, slot, buildings[room]), add)
             has_maximum = daily[teacher, day] == limits[teacher]
             if had_maximum != has_maximum:
                 block(('daily', teacher, day), has_maximum)
@@ -225,6 +264,10 @@ def generate(p, algorithm='genetic', existing=None, preserve_groups=None, preser
         max_nodes = max(3000, 2 * len(remaining))
         nodes = 0
         while len(placed) < total:
+            if cancelled():
+                raise Cancelled('Построение отменено.')
+            if nodes % 50 == 0:
+                progress(stage='Размещение занятий', placed=len(placed), total=total, evaluations=evaluations)
             if nodes >= max_nodes or time.perf_counter() >= deadline:
                 return None
             nodes += 1

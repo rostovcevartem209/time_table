@@ -12,11 +12,13 @@ from scheduling.model import Invalid, conflicts, metrics
 from scheduling.engine import generate
 from scheduling.storage import Store
 from scheduling.exports import csv_bytes, xlsx_bytes
+from scheduling.jobs import GenerationJobs
 
 ROOT = Path(__file__).resolve().parent
 
 def make_handler(store):
     mutex = threading.RLock()
+    jobs = GenerationJobs(store, mutex)
     class Handler(BaseHTTPRequestHandler):
         def reply(self, data, status=200, content_type='application/json; charset=utf-8', filename=None):
             payload = json.dumps(data, ensure_ascii=False).encode() if content_type.startswith('application/json') else data
@@ -30,6 +32,10 @@ def make_handler(store):
         def do_GET(self):
             try:
                 u = urlparse(self.path)
+                if u.path == '/api/jobs':
+                    return self.reply({'job': jobs.status(jobs.active) if jobs.active else None})
+                if u.path.startswith('/api/jobs/'):
+                    return self.reply({'job': jobs.status(u.path.rsplit('/', 1)[1])})
                 with mutex:
                     if u.path == '/api/state': return self.reply(store.state())
                     if u.path.startswith('/api/export/'):
@@ -57,16 +63,20 @@ def make_handler(store):
                 if not self.headers.get('Content-Type','').startswith('application/json'):
                     return self.reply({'error':'Требуется application/json.'},415)
                 size = int(self.headers.get('Content-Length', 0))
-                if not 0 < size <= 2_000_000: raise Invalid('Недопустимый размер запроса.')
+                if not 0 < size <= 20_000_000: raise Invalid('Недопустимый размер запроса. Максимум 20 МБ.')
                 body = json.loads(self.rfile.read(size))
                 if not isinstance(body, dict): raise Invalid('Ожидается JSON-объект.')
                 with mutex:
                     path = urlparse(self.path).path
-                    if path == '/api/project': store.save_project(body['project'])
+                    if path == '/api/jobs':
+                        return self.reply({'job': jobs.start(body)}, 202)
+                    elif path.startswith('/api/jobs/') and path.endswith('/cancel'):
+                        return self.reply({'job': jobs.cancel(path.split('/')[-2])})
+                    elif path == '/api/project': store.save_project(body['project'])
                     elif path in ('/api/generate', '/api/compare'):
                         p = store.project()
                         current = store.version()
-                        options = dict(existing=current['lessons'] if current else [], preserve_groups=body.get('preserve_groups',[]), preserve_teachers=body.get('preserve_teachers',[]), attempts=int(body.get('attempts',10)), generations=int(body.get('generations',10)), seed=int(body.get('seed',42)), time_limit=max(1,min(60,float(body.get('time_limit',10)))))
+                        options = dict(existing=current['lessons'] if current else [], preserve_groups=body.get('preserve_groups',[]), preserve_teachers=body.get('preserve_teachers',[]), attempts=int(body.get('attempts',10)), generations=int(body.get('generations',10)), seed=int(body.get('seed',42)), time_limit=max(1,min(600,float(body.get('time_limit',10)))))
                         algorithms = ['genetic','multiagent'] if path.endswith('compare') else [body.get('algorithm','genetic')]
                         results = []
                         for algo in algorithms:
