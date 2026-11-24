@@ -13,7 +13,7 @@ from xml.etree import ElementTree
 
 from app import make_handler
 from scheduling.demo import demo
-from scheduling.model import Invalid, validate_project, conflicts, metrics, requirements
+from scheduling.model import MAX_WEEKLY_LESSONS, Invalid, validate_project, conflicts, metrics, requirements
 from scheduling.engine import generate, CannotSchedule
 from scheduling.storage import Store
 from scheduling.exports import csv_bytes, xlsx_bytes
@@ -33,7 +33,7 @@ class ModelTests(unittest.TestCase):
         with self.assertRaisesRegex(Invalid,'позже'): validate_project(self.p)
     def test_unbounded_plan_rejected(self):
         self.p['plans'][0]['count']=10**9
-        with self.assertRaisesRegex(Invalid,'250'): validate_project(self.p)
+        with self.assertRaisesRegex(Invalid, str(MAX_WEEKLY_LESSONS)): validate_project(self.p)
     def test_invalid_settings_rejected(self):
         self.p['settings']=None
         with self.assertRaisesRegex(Invalid,'Настройки'): validate_project(self.p)
@@ -48,6 +48,15 @@ class ModelTests(unittest.TestCase):
         errors=conflicts(self.p,[self.lesson()],False)
         self.assertTrue(any('мест' in e for e in errors))
         self.assertTrue(any('оборудование' in e for e in errors))
+    def test_room_allowlist_applies_to_manual_moves_and_generation(self):
+        self.p['subjects'][0]['room_ids'] = ['r1']
+        self.assertTrue(any('список допустимых' in e for e in conflicts(self.p, [self.lesson()], False)))
+        result = generate(self.p, attempts=4, generations=1, time_limit=3)
+        rooms = {l['room_id'] for l in result['lessons'] if l['subject_id'] == 'sub1'}
+        self.assertEqual(rooms, {'r1'})
+        self.p['subjects'][0]['room_ids'] = ['unknown']
+        with self.assertRaisesRegex(Invalid, 'неизвестная аудитория'):
+            validate_project(self.p)
     def test_duration(self):
         self.p['subjects'][0]['duration']=120
         self.assertTrue(any('Продолжительность' in e for e in conflicts(self.p,[self.lesson()],False)))
@@ -84,6 +93,29 @@ class EngineTests(unittest.TestCase):
         r=self.build('multiagent')
         self.assertEqual(conflicts(self.p,r['lessons']),[])
         self.assertGreater(r['checked'],0)
+    def test_generation_exceeds_previous_lesson_and_recursion_limits(self):
+        p = demo()
+        p.update(groups=[], teachers=[], subjects=[], rooms=[], plans=[])
+        p['settings']['days'] = list(range(6))
+        for i in range(54):
+            gid, lab = f'g{i}', f'lab{i // 3}'
+            p['groups'].append(dict(id=gid, name=gid, size=25, course=1))
+            if i % 3 == 0:
+                for number in range(2):
+                    room_id = f'{lab}-{number}'
+                    p['rooms'].append(dict(id=room_id, name=room_id, capacity=30, type='Лаборатория',
+                                            equipment=[lab]))
+            for j in range(5):
+                sid = f'{gid}-{j}'
+                p['teachers'].append(dict(id=sid, name=sid, max_daily=4, subject_ids=[sid]))
+                p['subjects'].append(dict(id=sid, name=sid, kind='Лабораторная', duration=90,
+                                           weekly_count=4, teacher_ids=[sid], equipment=[lab]))
+                p['plans'].append(dict(id=sid, group_id=gid, subject_id=sid, count=4))
+        for algorithm in ('genetic', 'multiagent'):
+            with self.subTest(algorithm=algorithm):
+                result = generate(p, algorithm, attempts=4, generations=1, time_limit=15)
+                self.assertEqual(len(result['lessons']), 1080)
+                self.assertEqual(conflicts(p, result['lessons']), [])
     def test_seed_reproducible(self):
         a=self.build(seed=12);b=self.build(seed=12)
         self.assertEqual(a['lessons'],b['lessons'])
@@ -94,6 +126,17 @@ class EngineTests(unittest.TestCase):
         byid={l['id']:l for l in next_}
         for l in first:
             if l['locked'] or l['group_id']=='g2': self.assertEqual(l,byid[l['id']])
+    def test_daily_group_target_clusters_six_lessons_into_two_days(self):
+        self.p['plans'] = [dict(id='p11', group_id='g1', subject_id='sub1', count=6)]
+        self.p['settings']['target_group_daily'] = 3
+        for algorithm in ('genetic', 'multiagent'):
+            with self.subTest(algorithm=algorithm):
+                result = self.build(algorithm)
+                loads = [sum(lesson['day'] == day for lesson in result['lessons'])
+                         for day in self.p['settings']['days']]
+                self.assertEqual(sorted(n for n in loads if n), [3, 3])
+                self.assertEqual(result['metrics']['group_load_penalty'], 0)
+                self.assertEqual(conflicts(self.p, result['lessons']), [])
     def test_insufficient_group_slots_explained(self):
         self.p['groups'][0]['availability']={'0':['s1']}
         with self.assertRaisesRegex(CannotSchedule,'доступно только 1'): self.build()
@@ -177,6 +220,12 @@ class StorageAndHTTPTests(unittest.TestCase):
         self.request('project',{'project':p})
         self.assertEqual(self.store.version(vid)['project']['groups'][0]['name'],'ИВТ-21')
         self.request('project',{'project':demo()})
+    def test_generation_with_all_groups_preserved_does_not_duplicate_version(self):
+        current = self.request('generate', {'time_limit':3})['state']['current']
+        groups = [group['id'] for group in current['project']['groups']]
+        result = self.request('generate', {'preserve_groups':groups, 'time_limit':1})
+        self.assertTrue(result['results'][0]['reused_existing'])
+        self.assertEqual(result['state']['current'], current)
     def test_cross_origin_write_rejected(self):
         with self.assertRaises(HTTPError) as e:self.request('project',{'project':demo()},'https://example.com')
         self.assertEqual(e.exception.code,403)

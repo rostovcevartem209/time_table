@@ -73,12 +73,18 @@ def make_handler(store):
                             try:
                                 result = generate(p, algo, **options)
                                 result['project'] = copy.deepcopy(p)
-                                results.append({'ok':True, 'version': store.save_version(result)})
+                                reused = result['reused_existing']
+                                version = current if reused and current['project'] == p else store.save_version(result)
+                                results.append({'ok':True, 'algorithm':algo, 'version':version,
+                                                'reused_existing':reused})
                             except Invalid as e:
                                 if len(algorithms) == 1: raise
                                 results.append({'ok':False,'algorithm':algo,'error':str(e)})
-                        successful = [r['version'] for r in results if r['ok']]
-                        if successful: store.select(max(successful,key=lambda v:v['metrics']['score'])['id'])
+                        successful = [r for r in results if r['ok']]
+                        if successful:
+                            best = max(successful, key=lambda r: (r['version']['metrics']['score'],
+                                                                  not r['reused_existing']))
+                            store.select(best['version']['id'])
                         return self.reply({'state':store.state(),'results':results})
                     elif path in ('/api/move', '/api/preview'):
                         v = store.version()

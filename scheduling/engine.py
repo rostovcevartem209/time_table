@@ -5,15 +5,17 @@
 """
 import random
 import time
-from .model import Invalid, requirements, available, conflicts, metrics, index, minutes, validate_project
+from collections import Counter, defaultdict
+from .model import Invalid, requirements, available, conflicts, group_day_penalty, metrics, index, minutes, validate_project
 
 class CannotSchedule(Invalid):
     pass
 
-def domains(p, reqs):
+def domains(p, reqs, deadline=float('inf')):
     result = {}
     cache = {}
     groups, subjects = index(p, 'groups'), index(p, 'subjects')
+    slot_lengths = {s['id']: minutes(s['end']) - minutes(s['start']) for s in p['slots']}
     for req in reqs:
         key = (req['group_id'], req['subject_id'])
         if key in cache:
@@ -21,11 +23,18 @@ def domains(p, reqs):
             continue
         group, subject = groups[req['group_id']], subjects[req['subject_id']]
         teachers = [t for t in p['teachers'] if subject['id'] in t['subject_ids'] and (not subject['teacher_ids'] or t['id'] in subject['teacher_ids'])]
-        rooms = [r for r in p['rooms'] if r['capacity'] >= group['size'] and (not subject.get('room_type') or subject['room_type'] == r['type']) and set(subject['equipment']).issubset(r['equipment'])]
+        allowed_rooms = set(subject.get('room_ids', ()))
+        equipment = set(subject['equipment'])
+        rooms = [r for r in p['rooms'] if r['capacity'] >= group['size']
+                 and (not allowed_rooms or r['id'] in allowed_rooms)
+                 and (not subject.get('room_type') or subject['room_type'] == r['type'])
+                 and equipment.issubset(r['equipment'])]
         candidates = []
         for day in p['settings']['days']:
             for slot in p['slots']:
-                if not available(group, day, slot['id']) or minutes(slot['end']) - minutes(slot['start']) < subject['duration']:
+                if time.perf_counter() >= deadline:
+                    raise CannotSchedule('Истёк бюджет времени при подборе допустимых назначений. Увеличьте время генерации.')
+                if not available(group, day, slot['id']) or slot_lengths[slot['id']] < subject['duration']:
                     continue
                 for teacher in teachers:
                     if not available(teacher, day, slot['id']):
@@ -48,8 +57,6 @@ def generate(p, algorithm='genetic', existing=None, preserve_groups=None, preser
     deadline = start + time_limit
     rng = random.Random(seed)
     reqs = requirements(p)
-    if len(reqs) > 250:
-        raise Invalid('Для локальной версии поддерживается до 250 занятий в неделю.')
     reqmap = {r['id']: r for r in reqs}
     locks = []
     for l in existing or []:
@@ -60,88 +67,200 @@ def generate(p, algorithm='genetic', existing=None, preserve_groups=None, preser
     errors = conflicts(p, locks, complete=False)
     if errors:
         raise CannotSchedule('Закреплённые занятия несовместимы: ' + ' '.join(errors))
-    ds = domains(p, reqs)
+    ds = domains(p, reqs, deadline)
     groups, subjects = index(p, 'groups'), index(p, 'subjects')
+    demand_by_group = Counter()
+    plans_by_group = defaultdict(dict)
     for r in reqs:
         if not ds[r['id']]:
-            raise CannotSchedule(f'Для группы {groups[r["group_id"]]["name"]}, дисциплины «{subjects[r["subject_id"]]["name"]} нет подходящих назначений. Проверьте квалификацию, доступность, вместимость, оборудование и длительность пары.')
-    for g in p['groups']:
-        own = [r for r in reqs if r['group_id'] == g['id']]
-        possible = {(c['day'], c['slot_id']) for r in own for c in ds[r['id']]}
-        if len(own) > len(possible):
-            raise CannotSchedule(f'Для группы {g["name"]} требуется {len(own)} занятий, доступно только {len(possible)} подходящих временных слотов.')
-    remaining = [r for r in reqs if r['id'] not in {l['id'] for l in locks}]
+            raise CannotSchedule(f'Для группы {groups[r["group_id"]]["name"]}, дисциплины «{subjects[r["subject_id"]]["name"]}» нет подходящих назначений. Проверьте квалификацию, доступность, вместимость, оборудование и длительность пары.')
+        gid = r['group_id']
+        demand_by_group[gid] += 1
+        plans_by_group[gid][r['plan_id']] = ds[r['id']]
+    for gid, plans in plans_by_group.items():
+        possible = {(c['day'], c['slot_id']) for options in plans.values() for c in options}
+        if demand_by_group[gid] > len(possible):
+            raise CannotSchedule(f'Для группы {groups[gid]["name"]} требуется {demand_by_group[gid]} занятий, доступно только {len(possible)} подходящих временных слотов.')
+    locked_ids = {lesson['id'] for lesson in locks}
+    remaining = [r for r in reqs if r['id'] not in locked_ids]
+    remaining_by_plan = defaultdict(list)
+    for r in remaining:
+        remaining_by_plan[r['plan_id']].append(r)
+    plan_options = {pid: ds[rows[0]['id']] for pid, rows in remaining_by_plan.items()}
+    all_options = {pid: (1 << len(options)) - 1 for pid, options in plan_options.items()}
+    # Each bit represents one assignment. Reserving a resource blocks all
+    # affected assignments without scanning every plan's options again.
+    blocked_by_resource = defaultdict(dict)
+    for pid, options in plan_options.items():
+        gid = remaining_by_plan[pid][0]['group_id']
+        masks = defaultdict(int)
+        for i, option in enumerate(options):
+            day, slot = option['day'], option['slot_id']
+            teacher, room = option['teacher_id'], option['room_id']
+            bit = 1 << i
+            for resource in (('group', gid, day, slot), ('teacher', teacher, day, slot),
+                             ('room', room, day, slot), ('daily', teacher, day)):
+                masks[resource] |= bit
+        for resource, mask in masks.items():
+            blocked_by_resource[resource][pid] = mask
+
+    def candidates(pid, mask):
+        options = plan_options[pid]
+        while mask:
+            bit = mask & -mask
+            yield options[bit.bit_length() - 1]
+            mask ^= bit
+
     teachers = index(p, 'teachers')
+    limits = {tid: teacher['max_daily'] for tid, teacher in teachers.items()}
+    weights = p['settings']['weights']
+    target = p['settings'].get('target_group_daily', 0)
+    preferred_max = {}
+    if target:
+        for gid, total in demand_by_group.items():
+            # For a fixed number of teaching days, an even split minimizes
+            # the sum of squared deviations from the daily target.
+            splits = []
+            for days in range(1, min(total, len(p['settings']['days'])) + 1):
+                low, extra = divmod(total, days)
+                high = low + bool(extra)
+                cost = (days - extra) * group_day_penalty(low, target) + extra * group_day_penalty(high, target)
+                splits.append((cost, days, high))
+            preferred_max[gid] = min(splits)[2]
     positions = {s['id']: i for i, s in enumerate(sorted(p['slots'], key=lambda s: minutes(s['start'])))}
     checked = 0
     evaluations = 0
-    def construct(genome, agent=False):
+
+    def construct(genome, agent=False, fixed=()):
         nonlocal checked
-        placed = [dict(l) for l in locks]
-        used = set()
-        daily = {}
-        def reserve(l, add=True):
-            for f in ('group_id', 'teacher_id', 'room_id'):
-                key = (f, l[f], l['day'], l['slot_id'])
-                if add: used.add(key)
-                else: used.remove(key)
-            key = (l['teacher_id'], l['day'])
-            daily[key] = daily.get(key, 0) + (1 if add else -1)
-        for l in placed: reserve(l)
-        def fits(r, c):
-            return daily.get((c['teacher_id'], c['day']), 0) < teachers[c['teacher_id']]['max_daily'] and all(
-                (f, r[f] if f == 'group_id' else c[f], c['day'], c['slot_id']) not in used
-                for f in ('group_id', 'teacher_id', 'room_id'))
-        nodes = 0
-        def bid(r, c):
-            w = p['settings']['weights']
-            same = [l for l in placed if l['group_id'] == r['group_id'] and l['day'] == c['day']]
-            teacher = teachers[c['teacher_id']]
-            key = f'{c["day"]}:{c["slot_id"]}'
-            pref = key in teacher.get('undesired', []) or (teacher.get('preferred') and key not in teacher['preferred'])
-            distances = min((abs(positions[c['slot_id']] - positions[l['slot_id']]) for l in same), default=0)
-            return w['balance'] * len(same) + w['late'] * max(0, positions[c['slot_id']] - 2) + w['preferences'] * bool(pref) + w['windows'] * max(0, distances - 1)
-        def search(todo):
-            nonlocal nodes, checked
-            if not todo: return True
-            if nodes >= 3000 or time.perf_counter() >= deadline: return False
-            nodes += 1
-            proposals = []
-            # Each group agent proposes its most constrained outstanding lesson.
-            group_proposals = {}
-            for r in todo:
-                options = [c for c in ds[r['id']] if fits(r, c)]
-                if not options: return False
-                entry = (len(options), genome[r['id']][0], r, options)
-                if agent:
-                    gid = r['group_id']
-                    if gid not in group_proposals or entry[:2] < group_proposals[gid][:2]: group_proposals[gid] = entry
-                else: proposals.append(entry)
-            if agent:
-                proposals = list(group_proposals.values())
-                # Resource auction: scarcity per remaining group demand determines
-                # urgency; the cheapest feasible placement breaks equal bids.
-                demand = {gid: sum(r['group_id'] == gid for r in todo) for gid in group_proposals}
-                winner = min(proposals, key=lambda x: (x[0] / demand[x[2]['group_id']], min(bid(x[2], c) for c in x[3]), x[1]))
+        placed = [dict(lesson) for lesson in (*locks, *fixed)]
+        fixed_ids = {lesson['id'] for lesson in placed}
+        base_count = len(placed)
+        group_positions = defaultdict(set)
+        daily = Counter()
+        feasible = all_options.copy()
+        active_blocks = defaultdict(dict)
+
+        def block(resource, add):
+            for pid, mask in blocked_by_resource.get(resource, {}).items():
+                if add:
+                    active_blocks[pid][resource] = mask
+                    feasible[pid] &= ~mask
+                else:
+                    del active_blocks[pid][resource]
+                    mask = all_options[pid]
+                    for blocked in active_blocks[pid].values():
+                        mask &= ~blocked
+                    feasible[pid] = mask
+
+        def reserve(lesson, add=True):
+            day, slot = lesson['day'], lesson['slot_id']
+            group, teacher, room = lesson['group_id'], lesson['teacher_id'], lesson['room_id']
+            same = group_positions[group, day]
+            had_maximum = daily[teacher, day] == limits[teacher]
+            if add:
+                same.add(positions[slot])
+                daily[teacher, day] += 1
             else:
-                winner = min(proposals, key=lambda x: x[:2])
-            _, _, r, options = winner
-            # Negotiator awards scarce resources; rejected bids try another placement.
-            noise = genome[r['id']][1]
-            options.sort(key=lambda c: (bid(r, c) + noise * rng.random() * 8))
-            for c in options:
+                same.remove(positions[slot])
+                daily[teacher, day] -= 1
+            for resource in (('group', group, day, slot), ('teacher', teacher, day, slot),
+                             ('room', room, day, slot)):
+                block(resource, add)
+            has_maximum = daily[teacher, day] == limits[teacher]
+            if had_maximum != has_maximum:
+                block(('daily', teacher, day), has_maximum)
+
+        for lesson in placed:
+            reserve(lesson)
+        todo = {pid: sorted((r for r in rows if r['id'] not in fixed_ids),
+                            key=lambda r: genome[r['id']][0], reverse=True)
+                for pid, rows in remaining_by_plan.items()}
+        demand = Counter(r['group_id'] for rows in todo.values() for r in rows)
+
+        def bid(r, candidate):
+            day, slot, tid = candidate['day'], candidate['slot_id'], candidate['teacher_id']
+            same = group_positions.get((r['group_id'], day), ())
+            teacher = teachers[tid]
+            key = f'{day}:{slot}'
+            pref = key in teacher.get('undesired', []) or (teacher.get('preferred') and key not in teacher['preferred'])
+            position = positions[slot]
+            distance = min((abs(position - other) for other in same), default=0)
+            count = len(same)
+            group_load = count
+            if target:
+                group_load = group_day_penalty(count + 1, target) - group_day_penalty(count, target)
+                if count >= preferred_max[r['group_id']]:
+                    group_load += (target - 1) ** 2 + 1
+            return (weights['balance'] * group_load + weights['late'] * max(0, position - 2)
+                    + weights['preferences'] * bool(pref) + weights['windows'] * max(0, distance - 1))
+
+        def select_lesson():
+            proposals = []
+            group_proposals = {}
+            for pid, lessons in todo.items():
+                if not lessons:
+                    continue
+                # Repetitions of one plan position have identical placement options.
+                r = lessons[-1]
+                rid, gid = r['id'], r['group_id']
+                mask = feasible[pid]
+                if not mask:
+                    return None
+                entry = (mask.bit_count(), genome[rid][0], r, mask)
+                if not agent:
+                    proposals.append(entry)
+                elif gid not in group_proposals or entry[:2] < group_proposals[gid][:2]:
+                    group_proposals[gid] = entry
+            if not agent:
+                return min(proposals, key=lambda entry: (entry[0] / demand[entry[2]['group_id']], entry[1]))
+            urgency = min(entry[0] / demand[gid] for gid, entry in group_proposals.items())
+            tied = (entry for gid, entry in group_proposals.items() if entry[0] / demand[gid] == urgency)
+            return min(tied, key=lambda entry: (
+                min(bid(entry[2], c) for c in candidates(entry[2]['plan_id'], entry[3])), entry[1]))
+
+        # An explicit stack allows paths longer than Python's recursion limit.
+        stack = []
+        total = len(locks) + len(remaining)
+        max_nodes = max(3000, 2 * len(remaining))
+        nodes = 0
+        while len(placed) < total:
+            if nodes >= max_nodes or time.perf_counter() >= deadline:
+                return None
+            nodes += 1
+            choice = select_lesson()
+            if choice is not None:
+                _, _, r, mask = choice
+                noise = genome[r['id']][1]
+                options = sorted(candidates(r['plan_id'], mask),
+                                 key=lambda candidate: bid(r, candidate) + noise * rng.random() * 8)
+                todo[r['plan_id']].pop()
+                demand[r['group_id']] -= 1
+                stack.append((r, iter(options)))
+            while stack:
+                r, options = stack[-1]
+                if len(placed) == base_count + len(stack):
+                    reserve(placed.pop(), False)
+                candidate = next(options, None)
+                if candidate is None:
+                    todo[r['plan_id']].append(r)
+                    demand[r['group_id']] += 1
+                    stack.pop()
+                    continue
                 checked += 1
-                l = {**r, **c, 'locked': False}
-                placed.append(l); reserve(l)
-                if search([x for x in todo if x['id'] != r['id']]): return True
-                reserve(l, False); placed.pop()
-            return False
-        return placed if search(remaining) else None
+                lesson = {**r, **candidate, 'locked': False}
+                placed.append(lesson)
+                reserve(lesson)
+                break
+            else:
+                return None
+        return placed
+
     best = None
     population = []
-    def evaluate(genome, agent=False):
+    def evaluate(genome, agent=False, fixed=()):
         nonlocal evaluations, best
-        lessons = construct(genome, agent)
+        lessons = construct(genome, agent, fixed)
         evaluations += 1
         if lessons is None: return None
         stats = metrics(p, lessons)
@@ -151,6 +270,24 @@ def generate(p, algorithm='genetic', existing=None, preserve_groups=None, preser
     attempts = max(4, min(40, int(attempts)))
     generations = max(1, min(80, int(generations)))
     completed_generations = 0
+    reference = None
+    if existing and len(existing) == len(reqs) and not conflicts(p, existing):
+        # Start from a complete solution and rebuild a small unlocked part
+        # before attempting a full search.
+        reference = [dict(lesson) for lesson in existing]
+        stats = metrics(p, reference)
+        genes = {r['id']: (rng.random(), rng.random()) for r in remaining}
+        best = (stats['penalty'], genes, reference, stats)
+        if remaining:
+            for _ in range(2):
+                if time.perf_counter() >= deadline:
+                    break
+                chosen = rng.sample(remaining, min(32, len(remaining)))
+                rebuild = {row['id'] for row in chosen}
+                fixed = [l for l in best[2] if l['id'] not in locked_ids and l['id'] not in rebuild]
+                candidate = evaluate(genes, algorithm == 'multiagent', fixed)
+                if candidate:
+                    population.append(candidate)
     for _ in range(attempts):
         if time.perf_counter() >= deadline: break
         genes = {r['id']: (rng.random(), rng.random()) for r in remaining}
@@ -186,4 +323,5 @@ def generate(p, algorithm='genetic', existing=None, preserve_groups=None, preser
     return {'lessons': lessons, 'metrics': stats, 'algorithm': algorithm,
             'elapsed': round(time.perf_counter() - start, 3), 'checked': checked,
             'evaluations': evaluations, 'rounds': completed_generations, 'seed': seed,
+            'reused_existing': lessons is reference,
             'time_limited': time.perf_counter() >= deadline}
