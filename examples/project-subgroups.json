@@ -1,0 +1,300 @@
+{
+  "groups": [
+    {
+      "id": "g1",
+      "name": "ИВТ-21",
+      "size": 25,
+      "course": 2,
+      "faculty": "Информатика",
+      "mode": "Очная",
+      "availability": null,
+      "subgroups": [
+        {
+          "id": "a",
+          "name": "Первая",
+          "size": 13
+        },
+        {
+          "id": "b",
+          "name": "Вторая",
+          "size": 12
+        }
+      ]
+    }
+  ],
+  "teachers": [
+    {
+      "id": "t1",
+      "name": "Иванов Иван Иванович",
+      "subject_ids": [
+        "sub2",
+        "sub4"
+      ],
+      "max_daily": 4,
+      "availability": {
+        "0": [
+          "s1",
+          "s2",
+          "s3",
+          "s4"
+        ],
+        "1": [
+          "s1",
+          "s2",
+          "s3",
+          "s4",
+          "s5",
+          "s6"
+        ],
+        "2": [
+          "s1",
+          "s2",
+          "s3",
+          "s4",
+          "s5",
+          "s6"
+        ],
+        "3": [
+          "s1",
+          "s2",
+          "s3",
+          "s4",
+          "s5",
+          "s6"
+        ],
+        "4": [
+          "s1",
+          "s2",
+          "s3",
+          "s4",
+          "s5",
+          "s6"
+        ]
+      },
+      "preferred": [
+        "0:s1",
+        "0:s2",
+        "0:s3",
+        "1:s1",
+        "1:s2",
+        "1:s3",
+        "2:s1",
+        "2:s2",
+        "2:s3",
+        "3:s1",
+        "3:s2",
+        "3:s3",
+        "4:s1",
+        "4:s2",
+        "4:s3"
+      ],
+      "undesired": []
+    },
+    {
+      "id": "t2",
+      "name": "Петрова Анна Сергеевна",
+      "subject_ids": [
+        "sub1"
+      ],
+      "max_daily": 4,
+      "availability": null,
+      "preferred": [],
+      "undesired": [
+        "4:s6"
+      ]
+    },
+    {
+      "id": "t3",
+      "name": "Сидоров Павел Олегович",
+      "subject_ids": [
+        "sub3",
+        "sub4"
+      ],
+      "max_daily": 4,
+      "availability": null,
+      "preferred": [],
+      "undesired": []
+    },
+    {
+      "id": "t4",
+      "name": "Другой преподаватель",
+      "max_daily": 4,
+      "subject_ids": [
+        "sub1"
+      ]
+    }
+  ],
+  "subjects": [
+    {
+      "id": "sub1",
+      "name": "Математика",
+      "weekly_count": 2,
+      "kind": "Лабораторная",
+      "duration": 90,
+      "teacher_ids": [
+        "t2",
+        "t4"
+      ],
+      "room_type": "",
+      "equipment": []
+    },
+    {
+      "id": "sub2",
+      "name": "Программирование",
+      "weekly_count": 2,
+      "kind": "Практика",
+      "duration": 90,
+      "teacher_ids": [
+        "t1"
+      ],
+      "room_type": "Компьютерный класс",
+      "equipment": [
+        "Компьютеры"
+      ]
+    },
+    {
+      "id": "sub3",
+      "name": "Физика",
+      "weekly_count": 1,
+      "kind": "Лабораторная",
+      "duration": 90,
+      "teacher_ids": [
+        "t3"
+      ],
+      "room_type": "Лаборатория",
+      "equipment": [
+        "Лабораторное оборудование"
+      ]
+    },
+    {
+      "id": "sub4",
+      "name": "Алгоритмы",
+      "weekly_count": 2,
+      "kind": "Семинар",
+      "duration": 90,
+      "teacher_ids": [
+        "t1",
+        "t3"
+      ],
+      "room_type": "",
+      "equipment": []
+    }
+  ],
+  "rooms": [
+    {
+      "id": "r1",
+      "name": "305",
+      "capacity": 30,
+      "type": "Компьютерный класс",
+      "equipment": [
+        "Компьютеры",
+        "Проектор"
+      ],
+      "availability": null
+    },
+    {
+      "id": "r2",
+      "name": "401",
+      "capacity": 60,
+      "type": "Обычная",
+      "equipment": [
+        "Проектор"
+      ],
+      "availability": null
+    },
+    {
+      "id": "r3",
+      "name": "210",
+      "capacity": 30,
+      "type": "Лаборатория",
+      "equipment": [
+        "Лабораторное оборудование",
+        "Проектор"
+      ],
+      "availability": null
+    }
+  ],
+  "slots": [
+    {
+      "id": "s1",
+      "name": "1 пара",
+      "start": "09:30",
+      "end": "11:00"
+    },
+    {
+      "id": "s2",
+      "name": "2 пара",
+      "start": "11:10",
+      "end": "12:40"
+    },
+    {
+      "id": "s3",
+      "name": "3 пара",
+      "start": "13:00",
+      "end": "14:30"
+    },
+    {
+      "id": "s4",
+      "name": "4 пара",
+      "start": "15:10",
+      "end": "16:40"
+    },
+    {
+      "id": "s5",
+      "name": "5 пара",
+      "start": "17:00",
+      "end": "18:30"
+    },
+    {
+      "id": "s6",
+      "name": "6 пара",
+      "start": "18:40",
+      "end": "20:10"
+    },
+    {
+      "id": "s7",
+      "name": "7 пара",
+      "start": "20:20",
+      "end": "21:50"
+    }
+  ],
+  "plans": [
+    {
+      "id": "p-a",
+      "group_id": "g1",
+      "subject_id": "sub1",
+      "subgroup_id": "a",
+      "count": 1,
+      "self_study_hours": 2,
+      "practice_hours": 0
+    },
+    {
+      "id": "p-b",
+      "group_id": "g1",
+      "subject_id": "sub1",
+      "subgroup_id": "b",
+      "count": 1,
+      "self_study_hours": 2,
+      "practice_hours": 0
+    }
+  ],
+  "settings": {
+    "days": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "period_start": "2026-10-05",
+    "period_end": "2026-12-31",
+    "max_consecutive": 3,
+    "weights": {
+      "windows": 8,
+      "balance": 6,
+      "preferences": 8,
+      "late": 4,
+      "consecutive": 6
+    }
+  }
+}

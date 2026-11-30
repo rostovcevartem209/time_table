@@ -1,9 +1,12 @@
 import csv
 import io
 import json
+import hashlib
+from datetime import datetime, timezone
+from .student_rules import schedule_occurrences
 from zipfile import ZipFile, ZIP_DEFLATED
 from xml.sax.saxutils import escape
-from .model import DAYS, index, minutes
+from .model import DAYS, index, minutes, lesson_groups
 
 HEADERS = ['День', 'Начало', 'Окончание', 'Группа', 'Дисциплина', 'Тип', 'Преподаватель', 'Аудитория', 'Закреплено', 'Период с', 'Период по']
 
@@ -12,12 +15,54 @@ def rows(version, mode=None, entity=None):
     groups, subjects, teachers, rooms, slots = (index(p,k) for k in ('groups','subjects','teachers','rooms','slots'))
     lessons = version['lessons']
     if mode in ('group','teacher','room') and entity:
-        lessons = [l for l in lessons if l[f'{mode}_id'] == entity]
+        lessons = [l for l in lessons if entity in lesson_groups(l)] if mode == 'group' else [l for l in lessons if l[f'{mode}_id'] == entity]
     result = [HEADERS]
     for l in sorted(lessons, key=lambda l: (l['day'], minutes(slots[l['slot_id']]['start']), groups[l['group_id']]['name'])):
         s = slots[l['slot_id']]
-        result.append([DAYS[l['day']], s['start'], s['end'], groups[l['group_id']]['name'], subjects[l['subject_id']]['name'], subjects[l['subject_id']]['kind'], teachers[l['teacher_id']]['name'], rooms[l['room_id']]['name'], 'Да' if l.get('locked') else 'Нет', p['settings']['period_start'], p['settings']['period_end']])
+        group_names = ', '.join(groups[gid]['name'] for gid in lesson_groups(l))
+        if l.get('subgroup_id'):
+            subgroup = next(s for s in groups[l['group_id']]['subgroups'] if s['id'] == l['subgroup_id'])
+            group_names += ' / ' + subgroup['name']
+        result.append([DAYS[l['day']], s['start'], s['end'], group_names, subjects[l['subject_id']]['name'], subjects[l['subject_id']]['kind'], teachers[l['teacher_id']]['name'], rooms[l['room_id']]['name'], 'Да' if l.get('locked') else 'Нет', p['settings']['period_start'], p['settings']['period_end']])
     return result
+
+
+def ical_bytes(version, mode=None, entity=None):
+    """Actual dates, with explicit local timezone and exclusions; no week parity."""
+    p = version['project']
+    groups, subjects, teachers, rooms, slots = (index(p, k) for k in ('groups', 'subjects', 'teachers', 'rooms', 'slots'))
+    lessons = version['lessons']
+    if mode in ('group', 'teacher', 'room') and entity:
+        lessons = [l for l in lessons if entity in lesson_groups(l)] if mode == 'group' else [l for l in lessons if l[f'{mode}_id'] == entity]
+    def text(value):
+        return str(value).replace('\\', '\\\\').replace('\n', '\\n').replace(';', '\\;').replace(',', '\\,').replace('\r', '')
+    stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+    lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Kontur//Timetable//RU', 'CALSCALE:GREGORIAN',
+             'BEGIN:VTIMEZONE', 'TZID:Europe/Moscow', 'BEGIN:STANDARD', 'DTSTART:20141026T020000',
+             'TZOFFSETFROM:+0400', 'TZOFFSETTO:+0300', 'TZNAME:MSK', 'END:STANDARD', 'END:VTIMEZONE']
+    for actual, lesson in schedule_occurrences(p, lessons):
+        slot = slots[lesson['slot_id']]
+        uid = hashlib.sha256((str(version.get('id', '')) + ':' + lesson['id'] + ':' + actual.isoformat()).encode()).hexdigest()
+        names = ', '.join(groups[gid]['name'] for gid in lesson_groups(lesson))
+        if lesson.get('subgroup_id'):
+            names += ' / ' + next(s['name'] for s in groups[lesson['group_id']]['subgroups'] if s['id'] == lesson['subgroup_id'])
+        lines.extend(['BEGIN:VEVENT', f'UID:{uid}@kontur.local', 'DTSTAMP:' + stamp,
+                      'DTSTART;TZID=Europe/Moscow:' + actual.strftime('%Y%m%d') + 'T' + slot['start'].replace(':', '') + '00',
+                      'DTEND;TZID=Europe/Moscow:' + actual.strftime('%Y%m%d') + 'T' + slot['end'].replace(':', '') + '00',
+                      'SUMMARY:' + text(subjects[lesson['subject_id']]['name'] + ' · ' + names),
+                      'DESCRIPTION:' + text(teachers[lesson['teacher_id']]['name']),
+                      'LOCATION:' + text(rooms[lesson['room_id']]['name']), 'END:VEVENT'])
+    lines.append('END:VCALENDAR')
+    folded = []
+    for line in lines:
+        current = ''
+        for char in line:
+            if len((current + char).encode('utf-8')) > 75:
+                folded.append(current)
+                current = ' '
+            current += char
+        folded.append(current)
+    return ('\r\n'.join(folded) + '\r\n').encode('utf-8')
 
 def csv_bytes(version, mode=None, entity=None):
     output = io.StringIO()

@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 from app import make_handler
-from scheduling.model import conflicts
+from scheduling.model import conflicts, requirements, lesson_groups
 from scheduling.storage import Store
 from scheduling.university import university_demo
 
@@ -49,10 +49,13 @@ def main():
             raise RuntimeError(job)
         version = request('state')['current']
         assert not conflicts(version['project'], version['lessons'])
-        assert len(version['lessons']) == sum(p['count'] for p in project['plans'])
+        assert len(version['lessons']) == len(requirements(project))
+        assert sum(len(lesson_groups(l)) for l in version['lessons']) == sum(p['count'] for p in project['plans'])
         report = dict(algorithm=version['algorithm'], seed=args.seed, faculties=len(project.get('faculties', [])), groups=len(project['groups']),
                       lessons=len(version['lessons']), elapsed=version['elapsed'], metrics=version['metrics'],
+                      group_lessons=sum(len(lesson_groups(l)) for l in version['lessons']),
                       evaluations=version['evaluations'], checked=version['checked'],
+                      restarts=version.get('restarts', 0), repairs=version.get('repairs', 0), dead_ends=version.get('dead_ends', 0),
                       reused_existing=version['reused_existing'], database=str(path),
                       dataset=project.get('dataset', {}).get('name'),
                       note='Modeled fixture; not an official timetable or a runtime guarantee.')

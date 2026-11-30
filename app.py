@@ -5,13 +5,14 @@ import copy
 import json
 import mimetypes
 import threading
+import math
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 from scheduling.model import Invalid, conflicts, metrics
 from scheduling.engine import generate
 from scheduling.storage import Store
-from scheduling.exports import csv_bytes, xlsx_bytes
+from scheduling.exports import csv_bytes, xlsx_bytes, ical_bytes
 from scheduling.jobs import GenerationJobs
 
 ROOT = Path(__file__).resolve().parent
@@ -44,6 +45,7 @@ def make_handler(store):
                         q = parse_qs(u.query); mode = q.get('mode', [None])[0]; entity = q.get('entity', [None])[0]
                         ext = u.path.rsplit('/',1)[1]
                         if ext == 'csv': return self.reply(csv_bytes(version,mode,entity), content_type='text/csv; charset=utf-8', filename='schedule.csv')
+                        if ext == 'ics': return self.reply(ical_bytes(version,mode,entity), content_type='text/calendar; charset=utf-8', filename='schedule.ics')
                         if ext == 'xlsx': return self.reply(xlsx_bytes(version,mode,entity), content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', filename='schedule.xlsx')
                         raise Invalid('Неизвестный формат экспорта.')
                     if u.path == '/api/project/export':
@@ -74,6 +76,10 @@ def make_handler(store):
                         return self.reply({'job': jobs.cancel(path.split('/')[-2])})
                     elif path == '/api/project': store.save_project(body['project'])
                     elif path in ('/api/generate', '/api/compare'):
+                        if jobs.active and jobs.status(jobs.active)['status'] in ('running', 'cancelling'):
+                            raise Invalid('Построение уже выполняется. Дождитесь результата или отмените его.')
+                        if not math.isfinite(float(body.get('time_limit', 10))):
+                            raise Invalid('Укажите конечное время поиска.')
                         p = store.project()
                         current = store.version()
                         options = dict(existing=current['lessons'] if current else [], preserve_groups=body.get('preserve_groups',[]), preserve_teachers=body.get('preserve_teachers',[]), attempts=int(body.get('attempts',10)), generations=int(body.get('generations',10)), seed=int(body.get('seed',42)), time_limit=max(1,min(600,float(body.get('time_limit',10)))))
@@ -99,6 +105,8 @@ def make_handler(store):
                     elif path in ('/api/move', '/api/preview'):
                         v = store.version()
                         if not v: raise Invalid('Нет активного расписания.')
+                        if v['project'] != store.project():
+                            raise Invalid('Данные или правила изменились после построения этой версии. Сформируйте расписание по новым правилам перед ручной правкой.')
                         candidate = copy.deepcopy(v['lessons'])
                         lesson = next((l for l in candidate if l['id'] == body.get('id')), None)
                         if lesson is None: raise Invalid('Занятие не найдено.')

@@ -10,6 +10,22 @@ from scheduling.model import Invalid, conflicts, requirements, validate_project
 from scheduling.realistic import audit, realistic_university
 
 
+def compact_project():
+    project = realistic_university()
+    groups = {g['id']: g for g in project['groups']}
+    seen, selected = set(), []
+    for stream in project['streams']:
+        faculty = groups[stream['group_ids'][0]]['faculty_id']
+        if faculty not in seen:
+            seen.add(faculty)
+            selected.append(stream)
+    gids = {gid for stream in selected for gid in stream['group_ids']}
+    project['groups'] = [g for g in project['groups'] if g['id'] in gids]
+    project['plans'] = [p for p in project['plans'] if p['group_id'] in gids]
+    project['streams'] = selected
+    return project
+
+
 class RealisticFixtureTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -19,9 +35,12 @@ class RealisticFixtureTests(unittest.TestCase):
         project = self.project
         report = audit(project)
         self.assertEqual(report['groups'], 360)
-        self.assertEqual(report['programs'], 12)
-        self.assertEqual(report['curricula'], 48)
-        self.assertEqual(report['lessons'], 5244)
+        self.assertEqual(report['programs'], 28)
+        self.assertEqual(report['curricula'], 112)
+        self.assertEqual(report['lessons'], 5232)
+        self.assertEqual(report['scheduled_events'], 4078)
+        self.assertEqual(report['shared_lecture_events'], 523)
+        self.assertEqual(set(report['programs_per_faculty'].values()), {4, 5})
         self.assertEqual(set(report['weekly_group_loads']), {13, 14, 15, 16})
         self.assertEqual(set(Counter(g['faculty_id'] for g in project['groups']).values()), {60})
         by_program = defaultdict(list)
@@ -62,18 +81,18 @@ class RealisticFixtureTests(unittest.TestCase):
         self.assertEqual(json.loads(path.read_text(encoding='utf-8')), self.project)
 
     def test_small_university_from_scratch_both_algorithms(self):
-        project = realistic_university(8)
+        project = compact_project()
         for algorithm in ('genetic', 'multiagent'):
             result = generate(project, algorithm, attempts=4, generations=1, time_limit=10)
             self.assertFalse(result['reused_existing'])
             self.assertEqual(conflicts(project, result['lessons']), [])
-            assigned = {p['id']: p['teacher_ids'][0] for p in project['plans']}
+            assigned = {p['plan_id']: p['teacher_ids'][0] for p in requirements(project)}
             self.assertTrue(all(l['teacher_id'] == assigned[l['plan_id']] for l in result['lessons']))
 
 
 class ProgramValidationTests(unittest.TestCase):
     def setUp(self):
-        self.project = realistic_university(8)
+        self.project = copy.deepcopy(RealisticFixtureTests.project) if hasattr(RealisticFixtureTests, 'project') else realistic_university()
 
     def test_wrong_faculty_and_semester_rejected(self):
         project = self.project

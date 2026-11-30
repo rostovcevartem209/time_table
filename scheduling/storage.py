@@ -1,9 +1,10 @@
 import json
+from .student_rules import weekly_workload
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from .demo import demo
-from .model import Invalid, validate_project
+from .model import Invalid, validate_project, conflicts, requirements
 
 class Store:
     def __init__(self, path):
@@ -70,4 +71,10 @@ class Store:
             row = db.execute('SELECT id FROM versions ORDER BY id DESC LIMIT 1').fetchone()
             if self.meta('current') == vid: self.set_meta(db, 'current', row[0] if row else None)
     def state(self):
-        return {'project': self.project(), 'versions': self.versions(), 'current': self.version()}
+        project, current = self.project(), self.version()
+        outdated = bool(current and current['project'] != project)
+        errors = conflicts(project, current['lessons']) if outdated else []
+        return {'project': project, 'versions': self.versions(), 'current': current,
+                'project_workload': weekly_workload(project),
+                'current_outdated': outdated, 'current_rule_errors': errors,
+                'project_counts': {'events': len(requirements(project)), 'group_lessons': sum(r['count'] for r in project['plans'])}}
