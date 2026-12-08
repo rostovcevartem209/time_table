@@ -325,3 +325,15 @@ dialog { border:0; box-shadow:0 20px 80px #233f322b; }
 .step-number { color:#3f6a54; }
 button:focus-visible,summary:focus-visible,a:focus-visible { outline-color:#3f8b72; }
 @media(max-width:720px) { nav button { font-size:11px; padding:8px; } }
+
+.move-suggestions { margin-bottom: 20px; }
+.move-suggestions > .row { justify-content: space-between; }
+.move-option-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; max-height: 340px; overflow-y: auto; padding: 3px; }
+.move-option { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; white-space: normal; }
+.move-option[aria-pressed="true"] { border-color: var(--primary, #216e60); background: #e7f3ed; box-shadow: 0 0 0 1px #216e60; }
+.move-option span, .move-option small { overflow-wrap: anywhere; }
+.move-good { color: #216e60; }
+.move-worse { color: #805c16; }
+.manual-move { margin: 18px 0; }
+.manual-move > .form-grid { margin-top: 16px; }
+@media (max-width: 650px) { .move-option-list { grid-template-columns: 1fr; } }

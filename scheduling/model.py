@@ -417,6 +417,14 @@ def conflicts(p, lessons, complete=True):
     units = student_units(p)
     unit_days = defaultdict(set)
     itineraries = defaultdict(list)
+    def lesson_title(lid):
+        req = reqs[lid]
+        subject = indexes[1][req['subject_id']]
+        audience = ', '.join(indexes[0][gid]['name'] for gid in lesson_groups(req))
+        if req.get('subgroup_id'):
+            audience = ', '.join(units[uid]['name'] for uid in lesson_units(p, req, indexes[0]))
+        return f'«{subject["name"]}» ({subject["kind"]}; {audience})'
+
     for l in lessons:
         lid = l.get('id')
         if lid not in reqs:
@@ -436,7 +444,12 @@ def conflicts(p, lessons, complete=True):
         for field, entity, label in resources:
             key = (field, entity, l.get('day'), l.get('slot_id'))
             if key in occupancy:
-                errors.append(f'Конфликт {label}: одновременно назначены занятия {occupancy[key]} и {lid}.')
+                resource = (units if field == 'group_id' else teachers if field == 'teacher_id' else rooms)
+                name = resource.get(entity, {}).get('name', 'Неизвестный ресурс')
+                slot = slots.get(l.get('slot_id'), {})
+                when = f'{slot.get("name", "Выбранная пара")} {slot.get("start", "")}–{slot.get("end", "")}'
+                errors.append(f'Конфликт {label}: {name}, {when}. Одновременно назначены '
+                              f'{lesson_title(occupancy[key])} и {lesson_title(lid)}.')
             occupancy[key] = lid
         key = (l.get('teacher_id'), l.get('day'))
         daily[key] = daily.get(key, 0) + 1
@@ -461,7 +474,8 @@ def conflicts(p, lessons, complete=True):
         for first, second in zip(ordered, ordered[1:]):
             if transfer_conflict(first, second, travel, routes):
                 label = 'группы' if field == 'group_id' else 'преподавателя'
-                errors.append(f'Недостаточно времени для перехода {label} {entity} между корпусами, день {day + 1}.')
+                name = units[entity]['name'] if field == 'group_id' else teachers.get(entity, {}).get('name', 'Неизвестный преподаватель')
+                errors.append(f'Недостаточно времени для перехода {label} {name} между корпусами, день {day + 1}.')
         if not meal_possible(intervals, p['settings'], travel, routes):
             name = units[entity]['name'] if field == 'group_id' else teachers.get(entity, {}).get('name', entity)
             errors.append(f'{name}: нет непрерывного перерыва на питание, день {day + 1}; время дороги не считается отдыхом.')

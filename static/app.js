@@ -44,7 +44,7 @@ function render(){
  const dataInfo=$('#dataset-label');if(dataInfo){dataInfo.hidden=!state.project.dataset;dataInfo.textContent=state.project.dataset?'Учебные данные':'';}
  $('#generate-open').hidden=tab!=='schedule';$('#generate-open').disabled=!!activeJob||!state.project.plans.length;$('#generate-open').title=state.project.plans.length?'':'Сначала добавьте учебную нагрузку';$('#content').setAttribute('aria-busy','false');
 }
-function stats(v){const m=v.metrics;return `<details class="panel calculation"><summary>Качество и подробности расчёта <span class="minor">${m.score} из 100 · ${m.student_windows+m.teacher_windows} лишних окон</span></summary><div class="cards"><div class="stat"><label>Удобство расписания</label><strong>${m.score}</strong><small>из 100</small></div><div class="stat"><label>Лишние окна</label><strong>${m.student_windows+m.teacher_windows}</strong><small>у студентов ${m.student_windows}, у преподавателей ${m.teacher_windows}</small></div><div class="stat"><label>Окна для переезда</label><strong>${(m.student_transfer_windows||0)+(m.teacher_transfer_windows||0)}</strong><small>не снижают оценку</small></div></div><p class="minor">${v.algorithm==='genetic'?'Генетический алгоритм':'Мультиагентный аукцион'} · поиск ${v.elapsed} с · проверено вариантов ${v.evaluations}. Оценка помогает сравнить варианты и не заменяет проверку учебного плана.</p></details>`;}
+function stats(v){const m=v.metrics;return `<details class="panel calculation"><summary>Качество и подробности расчёта <span class="minor">${m.score} из 100 · ${m.student_windows+m.teacher_windows} лишних окон</span></summary><div class="cards"><div class="stat"><label>Удобство расписания</label><strong>${m.score}</strong><small>из 100</small></div><div class="stat"><label>Лишние окна</label><strong>${m.student_windows+m.teacher_windows}</strong><small>у студентов ${m.student_windows}, у преподавателей ${m.teacher_windows}</small></div><div class="stat"><label>Окна для переезда</label><strong>${(m.student_transfer_windows||0)+(m.teacher_transfer_windows||0)}</strong><small>не снижают оценку</small></div></div><p class="minor">${v.algorithm==='genetic'?'Генетический алгоритм':'Мультиагентный аукцион'} · поиск ${v.elapsed} с · проверено вариантов ${v.evaluations}. Оценка помогает сравнить варианты и не заменяет проверку учебного плана.</p><p class="minor">Завершённых поколений / раундов: ${v.rounds??0} · перестановок после тупика: ${v.repairs??0}.${v.time_limited?' Лимит времени достигнут; показан лучший найденный допустимый вариант.':''}</p></details>`;}
 function entityLabel(entities,x){return entities.some(y=>y.id!==x.id&&y.name===x.name)?`${x.name} · ${x.id}`:x.name;}
 function entityChoices(p){return mode==='group'?facultyGroups(p):p[mode==='teacher'?'teachers':'rooms'];}
 function schedulePicker(p,entities){const label={group:'Группа',teacher:'Преподаватель',room:'Аудитория'}[mode];return `<label class="field entity-field">${label}<input id="entity-picker" type="search" list="entity-options" autocomplete="off" aria-label="${label}: поиск и выбор" value="${esc(entities.find(x=>x.id===entity)?entityLabel(entities,entities.find(x=>x.id===entity)):'')}" placeholder="Начните вводить название"><datalist id="entity-options">${entities.map(x=>`<option value="${esc(entityLabel(entities,x))}"></option>`).join('')}</datalist></label>`;}
@@ -148,9 +148,68 @@ function renderVersions(){
 }
 function lessonTeachers(p,l){const subject=lookup(p,'subjects',l.subject_id);return p.teachers.filter(t=>t.subject_ids.includes(l.subject_id)&&(!subject.teacher_ids?.length||subject.teacher_ids.includes(t.id))&&(!l.teacher_ids?.length||l.teacher_ids.includes(t.id)));}
 function lessonRooms(p,l){const subject=lookup(p,'subjects',l.subject_id);const size=eventGroups(l).reduce((n,gid)=>{const g=lookup(p,'groups',gid);return n+(l.subgroup_id?(g.subgroups||[]).find(s=>s.id===l.subgroup_id)?.size||g.size:g.size);},0);return p.rooms.filter(r=>r.capacity>=size&&(!subject.room_type||subject.room_type===r.type)&&(subject.equipment||[]).every(e=>r.equipment.includes(e))&&(!subject.room_ids?.length||subject.room_ids.includes(r.id))&&(!l.room_ids?.length||l.room_ids.includes(r.id)));}
-function lessonModal(id){const v=state.current,p=v.project,l=v.lessons.find(x=>x.id===id);modal(`${lookup(p,'subjects',l.subject_id).name} · ${eventGroupNames(p,l)}`,`<form id="lesson-form" data-id="${esc(id)}"><div class="form-grid">${select('День','day',p.settings.days.map(d=>({id:d,name:days[d]})),l.day)}${select('Время','slot_id',sortedSlots(p).map(s=>({id:s.id,name:`${s.name} · ${s.start}–${s.end}`})),l.slot_id)}${select('Преподаватель','teacher_id',lessonTeachers(p,l),l.teacher_id)}${select('Аудитория','room_id',lessonRooms(p,l),l.room_id)}</div><div class="row"><button type="button" data-action="toggle-lock" data-id="${esc(id)}" data-locked="${!l.locked}">${l.locked?'🔓 Снять закрепление':'🔒 Закрепить занятие'}</button><label><input type="checkbox" name="allow_soft"> Сохранить, даже если расписание станет менее удобным</label></div>${l.locked?'<div class="alert warning" style="margin-top:16px">Занятие закреплено. Для редактирования снимите закрепление.</div>':''}<div id="preview"></div><div id="form-error"></div>${buttons('Применить изменение')}</form>`);if(l.locked)$('#lesson-form button[type="submit"]').disabled=true;previewLesson();}
+function lessonModal(id){
+ const v=state.current,p=v.project,l=v.lessons.find(x=>x.id===id),slot=lookup(p,'slots',l.slot_id);
+ modal(`${lookup(p,'subjects',l.subject_id).name} · ${eventGroupNames(p,l)}`,`<form id="lesson-form" data-id="${esc(id)}"><p class="minor">Сейчас: ${esc(days[l.day])}, ${esc(slot.name)} · ${esc(slot.start)}–${esc(slot.end)} · ${esc(lookup(p,'rooms',l.room_id).name)}</p>${!l.locked?'<section class="move-suggestions" aria-label="Варианты переноса"><div class="row"><strong>Куда перенести занятие?</strong><button type="button" class="quiet" data-action="find-moves">Обновить варианты</button></div><p class="minor">Подберём время с текущим преподавателем и подходящую аудиторию. Другие занятия останутся на месте.</p><div id="move-options" aria-live="polite"></div></section>':''}<details class="manual-move" ${l.locked?'open':''}><summary>Выбрать время и ресурсы вручную</summary><div class="form-grid">${select('День','day',p.settings.days.map(d=>({id:d,name:days[d]})),l.day)}${select('Время','slot_id',sortedSlots(p).map(s=>({id:s.id,name:`${s.name} · ${s.start}–${s.end}`})),l.slot_id)}${select('Преподаватель','teacher_id',lessonTeachers(p,l),l.teacher_id)}${select('Аудитория','room_id',lessonRooms(p,l),l.room_id)}</div></details><div class="row"><button type="button" data-action="toggle-lock" data-id="${esc(id)}" data-locked="${!l.locked}">${l.locked?'🔓 Снять закрепление':'🔒 Закрепить занятие'}</button><label><input type="checkbox" name="allow_soft"> Сохранить, даже если расписание станет менее удобным</label></div>${l.locked?'<div class="alert warning" style="margin-top:16px">Занятие закреплено. Для редактирования снимите закрепление.</div>':''}<div id="preview" aria-live="polite"></div><div id="form-error"></div>${buttons('Применить изменение')}</form>`);
+ previewLesson();if(!l.locked)findMoveOptions();
+}
+function moveImpact(option){
+ const quality=option.penalty_delta<0?'Удобнее текущего варианта':option.penalty_delta>0?'Удобство снизится':'Без ухудшения удобства';
+ const changes=[['student_windows_delta','Окна у студентов'],['teacher_windows_delta','Окна у преподавателей'],['preferences_delta','Нарушения пожеланий']].filter(([key])=>option[key]).map(([key,label])=>`${label}: ${option[key]>0?'+':''}${option[key]}`);
+ return `${quality}${changes.length?' · '+changes.join(' · '):''}`;
+}
+async function findMoveOptions(){
+ const form=$('#lesson-form');if(!form)return;
+ const container=form.querySelector('#move-options');if(!container)return;
+ const serial=(form._optionsSerial||0)+1;form._optionsSerial=serial;form._moveOptions=[];
+ const teacher=form.elements.teacher_id.value;
+ const button=form.querySelector('[data-action="find-moves"]');button.disabled=true;
+ container.innerHTML='<p class="minor" role="status">Ищем подходящее время и проверяем все обязательные условия…</p>';
+ try{
+  const result=await api('move-options',{id:form.dataset.id,teacher_id:teacher});
+  if($('#lesson-form')!==form||form._optionsSerial!==serial)return;
+  if(result.version_id!==state.current.id)throw Error('Активная версия изменилась. Откройте занятие заново.');
+  form._moveOptions=result.options;
+  const p=state.current.project;
+  container.innerHTML=result.options.length?`<div class="move-option-list">${result.options.map((o,i)=>{const slot=lookup(p,'slots',o.slot_id);return `<button type="button" class="move-option" data-action="choose-move" data-option="${i}" aria-pressed="false"><strong>${esc(days[o.day])}, ${esc(slot.name)} · ${esc(slot.start)}–${esc(slot.end)}</strong><span>${esc(lookup(p,'rooms',o.room_id).name)}</span><small class="${o.penalty_delta>0?'move-worse':'move-good'}">${esc(moveImpact(o))}</small></button>`;}).join('')}</div><p class="minor">Выберите вариант, проверьте его и нажмите «Применить изменение».${result.total>result.options.length?` Показаны лучшие ${result.options.length} из ${result.total} найденных вариантов.`:''}${!result.complete?' Поиск ограничен по времени; показаны найденные варианты.':''}</p>`:`<div class="hint">${result.complete?'Прямого переноса с выбранным преподавателем не найдено.':'За отведённое время варианты не найдены. Можно повторить поиск.'} Можно выбрать другого преподавателя вручную или изменить другие занятия. Автоматический обмен занятий пока не выполняется.</div>`;
+ }catch(e){if($('#lesson-form')===form&&form._optionsSerial===serial)container.innerHTML=`<div class="alert warning">${esc(e.message)}</div>`;}
+ finally{if($('#lesson-form')===form&&form._optionsSerial===serial)button.disabled=false;}
+}
+async function chooseMove(button){
+ const form=$('#lesson-form'),option=form?._moveOptions?.[Number(button.dataset.option)];if(!option)return;
+ for(const key of ['day','slot_id','teacher_id','room_id'])form.elements[key].value=String(option[key]);
+ form.elements.allow_soft.checked=false;
+ for(const item of form.querySelectorAll('[data-action="choose-move"]'))item.setAttribute('aria-pressed',String(item===button));
+ await previewLesson();
+}
 function moveBody(form){const f=new FormData(form);return {id:form.dataset.id,day:Number(f.get('day')),slot_id:f.get('slot_id'),teacher_id:f.get('teacher_id'),room_id:f.get('room_id'),allow_soft:f.has('allow_soft')};}
-async function previewLesson(){const form=$('#lesson-form');if(!form)return;const serial=++previewSerial;try{const r=await api('preview',moveBody(form));if(serial!==previewSerial||!$('#preview'))return;const override=form.querySelector('[name=allow_soft]')?.closest('label');if(override)override.hidden=!r.warning;$('#preview').innerHTML=r.errors.length?`<div class="alert error">${r.errors.map(esc).join('<br>')}</div>`:`<div class="alert ${r.warning?'warning':'success'}">${r.warning?'После переноса расписание станет менее удобным: появятся окна или нарушатся пожелания. Подтвердите сохранение ниже.':'Можно перенести. Обязательные условия соблюдены.'}</div>`;}catch(e){if($('#preview'))$('#preview').innerHTML=`<div class="alert error">${esc(e.message)}</div>`;}}
+function lessonErrors(errors){
+ errors=[...new Set(errors)];
+ const items=errors.map(error=>`<li>${esc(error)}</li>`).join('');
+ const details=errors.length>3?`<details><summary>Подробности: ${errors.length} ${ruPlural(errors.length,'конфликт','конфликта','конфликтов')}</summary><ul>${items}</ul></details>`:`<ul>${items}</ul>`;
+ return `<div class="alert error" role="alert"><strong>Нельзя сохранить перенос</strong><p>Выберите другое время, преподавателя или аудиторию. Обязательные условия должны соблюдаться.</p>${details}</div>`;
+}
+async function previewLesson(){
+ const form=$('#lesson-form');if(!form)return;
+ const serial=++previewSerial,submit=form.querySelector('[type="submit"]');
+ form.dataset.previewValid='false';submit.disabled=true;
+ form.querySelector('#form-error').innerHTML='';
+ const feedback=form.querySelector('#preview');
+ if(state.current.lessons.find(l=>l.id===form.dataset.id)?.locked){feedback.innerHTML='';form.querySelector('[name=allow_soft]').closest('label').hidden=true;return;}
+ feedback.innerHTML='<p class="minor" role="status">Проверяем перенос…</p>';
+ try{
+  const r=await api('preview',moveBody(form));
+  if(serial!==previewSerial||$('#lesson-form')!==form)return;
+  const override=form.querySelector('[name=allow_soft]')?.closest('label');
+  if(override)override.hidden=!r.warning||r.errors.length>0;
+  feedback.innerHTML=r.errors.length?lessonErrors(r.errors):`<div class="alert ${r.warning?'warning':'success'}">${r.warning?'После переноса расписание станет менее удобным: появятся окна или нарушатся пожелания. Подтвердите сохранение ниже.':'Можно перенести. Обязательные условия соблюдены.'}</div>`;
+  const locked=state.current.lessons.find(l=>l.id===form.dataset.id)?.locked;
+  form.dataset.previewValid=String(!r.errors.length&&!locked&&(!r.warning||form.elements.allow_soft.checked));
+  submit.disabled=form.dataset.previewValid!=='true';
+ }catch(e){
+  if(serial===previewSerial&&$('#lesson-form')===form)feedback.innerHTML=lessonErrors([e.message]);
+ }
+}
 function confirmModal(title,text,action,kind,id){modal(title,`<p>${esc(text)}</p><div class="dialog-actions"><button data-action="close">Отмена</button><button class="danger" data-action="${action}" data-kind="${esc(kind||'')}" data-id="${esc(id)}">Удалить</button></div>`);}
 async function clickAction(b){const a=b.dataset.action,id=b.dataset.id,kind=b.dataset.kind;
  if(a==='about-data'){modal('Об учебных данных',datasetDetails(state.project).replace('<details ', '<details open ')||'<p>Используются данные вашего проекта.</p>');return;}
@@ -166,6 +225,8 @@ async function clickAction(b){const a=b.dataset.action,id=b.dataset.id,kind=b.da
  if(a==='new-plan'||a==='edit-plan'){planModal(id);return;}
  if(a==='delete-record'){confirmModal('Удалить запись?', 'Ссылки из учебных планов, квалификации и доступности должны быть удалены заранее. Лекция потока удаляется у всех его групп. Сохранённые версии останутся доступны.','delete-record-confirm',kind,id);return;}
  if(a==='delete-record-confirm'){const p=structuredClone(state.project);const record=p[kind].find(x=>x.id===id);p[kind]=p[kind].filter(x=>kind==='plans'&&record?.stream_id?!(x.stream_id===record.stream_id&&x.subject_id===record.subject_id):x.id!==id);await api('project',{project:p});$('#dialog').close();render();notice('Запись удалена.');return;}
+ if(a==='find-moves'){await findMoveOptions();return;}
+ if(a==='choose-move'){await chooseMove(b);return;}
  if(a==='edit-lesson'){lessonModal(id);return;}
  if(a==='toggle-lock'){await api('lock',{id,locked:b.dataset.locked==='true'});render();lessonModal(id);return;}
  if(a==='select-version'){await api('version/select',{id:Number(id)});tab='schedule';render();return;}
@@ -190,13 +251,13 @@ document.addEventListener('change',e=>{
  if(e.target.id==='show-all-slots'){showAllSlots=e.target.checked;render();}
  if(e.target.id==='entity-picker'){const entities=entityChoices(state.current.project),selected=entities.find(x=>entityLabel(entities,x)===e.target.value);if(selected){entity=selected.id;render();}else{e.target.setAttribute('aria-invalid','true');notice('Выберите группу, преподавателя или аудиторию из списка.',true);}}
  if(e.target.id==='entity-select'){entity=e.target.value;render();}
- if(e.target.closest('#lesson-form'))previewLesson();
+ if(e.target.closest('#lesson-form')){previewLesson();if(e.target.name==='teacher_id')findMoveOptions();else if(e.target.name!=='allow_soft'){for(const item of e.target.closest('form').querySelectorAll('[data-action="choose-move"]'))item.setAttribute('aria-pressed','false');}}
  if(e.target.name==='group_id'&&e.target.closest('#plan-form'))$('#plan-resources').innerHTML=planResources(state.project,$('#plan-form select[name="subject_id"]').value,{group_id:e.target.value});
  if(e.target.name==='subject_id'&&e.target.closest('#plan-form')){const s=lookup(state.project,'subjects',e.target.value);$('#plan-form input[name="count"]').value=s.weekly_count||1;$('#plan-resources').innerHTML=planResources(state.project,e.target.value,{group_id:$('#plan-form select[name="group_id"]').value});}
  if(e.target.id==='import-file'){const file=e.target.files[0];if(file)run(async()=>{if(file.size>20000000)throw Error('Файл слишком большой. Максимум 20 МБ.');const p=JSON.parse(await file.text());modal('Импорт проекта',`<p>Файл: ${esc(file.name)}. Будут заменены справочники, учебные планы и настройки. Сохранённые версии останутся доступны.</p><form id="import-form"><div id="form-error"></div>${buttons('Импортировать')}</form>`);$('#import-form')._project=p;});}
 });
 document.addEventListener('submit',async e=>{
- e.preventDefault();const form=e.target,submit=form.querySelector('[type="submit"]');if(submit)submit.disabled=true;
+ e.preventDefault();const form=e.target,submit=form.querySelector('[type="submit"]');if(form.id==='lesson-form'&&form.dataset.previewValid!=='true')return;if(submit)submit.disabled=true;
  try{
   const f=new FormData(form);
   if(form.id==='record-form')await saveRecord(form);
@@ -209,8 +270,8 @@ document.addEventListener('submit',async e=>{
   if(form.id==='lesson-form'){await api('move',moveBody(form));$('#dialog').close();render();notice('Изменение проверено и сохранено.');}
   if(form.id==='rename-form'){await api('version/rename',{id:Number(form.dataset.id),name:f.get('name')});$('#dialog').close();render();}
   if(form.id==='import-form'){await api('project',{project:form._project});$('#dialog').close();render();notice('Проект импортирован.');}
- }catch(e){const el=form.querySelector('#form-error');if(el)el.innerHTML=`<div class="alert error">${esc(e.message)}</div>`;else notice(e.message,true);}
- finally{if(!activeJob)$('#busy').hidden=true;if(submit){submit.disabled=false;if(form.id==='generate-form')submit.textContent='Создать расписание';}}
+ }catch(e){if(form.id==='lesson-form'){form.querySelector('#preview').innerHTML=lessonErrors([e.message]);form.querySelector('#form-error').innerHTML='';}else{const el=form.querySelector('#form-error');if(el)el.innerHTML=`<div class="alert error">${esc(e.message)}</div>`;else notice(e.message,true);}}
+ finally{if(!activeJob)$('#busy').hidden=true;if(submit){submit.disabled=form.id==='lesson-form'&&form.dataset.previewValid!=='true';if(form.id==='generate-form')submit.textContent='Создать расписание';}}
 });
 async function watchGeneration(job){
  activeJob=job.id;$('#busy').hidden=false;$('#generate-open').disabled=true;

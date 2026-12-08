@@ -113,7 +113,9 @@ class GenerationJobs:
                                          if k not in ('project', 'lessons')}} if result['ok'] else {})
                            for result in published]
                 progress(status='complete' if successful else 'failed', stage='Поиск завершён',
-                         results=compact, error='' if successful else ' '.join(r['error'] for r in published))
+                         results=compact, error='' if successful else ' '.join(r['error'] for r in published),
+                         **({'placed': len(best['version']['lessons']), 'total': len(best['version']['lessons'])}
+                            if successful else {}))
         except Cancelled:
             progress(status='cancelled', stage='Построение отменено')
         except Exception as error:

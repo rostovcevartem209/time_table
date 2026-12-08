@@ -106,6 +106,8 @@ class JobTests(unittest.TestCase):
         status = self.finish(self.jobs.start({'compare': True, 'time_limit': 3}))
         self.assertEqual(status['status'], 'complete', status)
         self.assertEqual(len(status['results']), 2)
+        self.assertEqual(status['placed'], len(requirements(self.store.project())))
+        self.assertEqual(status['total'], status['placed'])
         self.assertEqual(len(self.store.versions()), 2)
         self.assertNotIn('snapshot', status)
         for result in status['results']:

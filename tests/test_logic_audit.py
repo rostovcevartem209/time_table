@@ -63,7 +63,14 @@ class StreamLogicTests(unittest.TestCase):
         other = next(r for r in reqs if r['group_id'] == 'g2' and not r.get('stream_id'))
         lecture = dict(shared, day=0, slot_id='s1', teacher_id='t2', room_id='r2', locked=False)
         practice = dict(other, day=0, slot_id='s1', teacher_id='t1', room_id='r1', locked=False)
-        self.assertTrue(any('Конфликт группы' in e for e in conflicts(p, [lecture, practice], False)))
+        errors = conflicts(p, [lecture, practice], False)
+        collision = next(e for e in errors if 'Конфликт группы' in e)
+        self.assertIn(p['groups'][1]['name'], collision)
+        self.assertIn(p['subjects'][0]['name'], collision)
+        self.assertIn(p['subjects'][1]['name'], collision)
+        self.assertIn(p['slots'][0]['start'], collision)
+        self.assertNotIn(shared['id'], collision)
+        self.assertNotIn(other['id'], collision)
         lecture['group_ids'] = ['g1']
         self.assertTrue(any('Состав групп' in e for e in conflicts(p, [lecture], False)))
 

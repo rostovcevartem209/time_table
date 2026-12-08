@@ -14,6 +14,7 @@ from scheduling.engine import generate
 from scheduling.storage import Store
 from scheduling.exports import csv_bytes, xlsx_bytes, ical_bytes
 from scheduling.jobs import GenerationJobs
+from scheduling.moves import suggest_moves
 
 ROOT = Path(__file__).resolve().parent
 
@@ -68,6 +69,15 @@ def make_handler(store):
                 if not 0 < size <= 20_000_000: raise Invalid('Недопустимый размер запроса. Максимум 20 МБ.')
                 body = json.loads(self.rfile.read(size))
                 if not isinstance(body, dict): raise Invalid('Ожидается JSON-объект.')
+                if urlparse(self.path).path == '/api/move-options':
+                    with mutex:
+                        version = store.version()
+                        if not version: raise Invalid('Нет активного расписания.')
+                        if version['project'] != store.project():
+                            raise Invalid('Данные или правила изменились. Сначала сформируйте расписание по новым правилам.')
+                    # Search a snapshot without blocking saves or job polling.
+                    # Applying an option still goes through /api/preview and /api/move.
+                    return self.reply(suggest_moves(version, body.get('id'), body.get('teacher_id')))
                 with mutex:
                     path = urlparse(self.path).path
                     if path == '/api/jobs':
